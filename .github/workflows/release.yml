@@ -64,6 +64,8 @@ jobs:
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: lafke/engine
@@ -94,6 +96,7 @@ jobs:
         shell: bash
         run: |
           sh scripts/check-runner.sh ${{ matrix.goos }} ${{ matrix.goarch }}
+          trap 'rm -f "$RUNNER_TEMP/qa.log"' EXIT
           sh scripts/qa.sh ${{ matrix.goos }} ${{ matrix.goarch }} --no-sbom >"$RUNNER_TEMP/qa.log" 2>&1
       - name: Package
         shell: bash
@@ -102,6 +105,7 @@ jobs:
           RULEPACK_DECRYPTION_KEY: ${{ secrets.RULEPACK_DECRYPTION_KEY }}
         run: |
           test "${{ steps.qa.outcome }}" = success
+          trap 'rm -f "$RUNNER_TEMP/package.log"' EXIT
           exec >"$RUNNER_TEMP/package.log" 2>&1
           sh scripts/package.sh ${{ matrix.goos }} ${{ matrix.goarch }} "$TAG"
           sh scripts/verify.sh ${{ matrix.goos }} ${{ matrix.goarch }} "$TAG"
@@ -110,7 +114,8 @@ jobs:
           name: dist-${{ matrix.goos }}-${{ matrix.goarch }}
           path: |
             dist/lafke-engine_${{ matrix.goos }}_${{ matrix.goarch }}.${{ matrix.goos == 'windows' && 'zip' || 'tar.gz' }}
-            dist/lafke-engine_${{ matrix.goos }}_${{ matrix.goarch }}.*.native
+            dist/lafke-engine_${{ matrix.goos }}_${{ matrix.goarch }}.${{ matrix.goos == 'windows' && 'zip' || 'tar.gz' }}.native
+          retention-days: 2
           if-no-files-found: error
 
   sbom:
@@ -118,6 +123,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: lafke/engine
@@ -139,11 +146,13 @@ jobs:
       - name: SPDX SBOM
         run: |
           (cd cli && go build -o "$RUNNER_TEMP/lafke" ./cmd/lafke)
+          trap 'rm -f "$RUNNER_TEMP/sbom.log"' EXIT
           sh scripts/sbom.sh "$RUNNER_TEMP/lafke" dist >"$RUNNER_TEMP/sbom.log" 2>&1
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dist-sbom
           path: dist/lafke-engine.spdx.json
+          retention-days: 2
           if-no-files-found: error
 
   draft:
@@ -156,6 +165,8 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: dist-*
@@ -187,6 +198,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           test "${{ steps.checksums.outcome }}" = success
+          python3 scripts/check-assets.py dist --local
           gh release create "$TAG" dist/* \
             --repo "$GITHUB_REPOSITORY" \
             --target main \
@@ -199,7 +211,17 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-dist
-          path: dist/*
+          path: |
+            dist/lafke-engine_linux_amd64.tar.gz
+            dist/lafke-engine_linux_arm64.tar.gz
+            dist/lafke-engine_darwin_amd64.tar.gz
+            dist/lafke-engine_darwin_arm64.tar.gz
+            dist/lafke-engine_windows_amd64.zip
+            dist/lafke-engine_windows_arm64.zip
+            dist/checksums.txt
+            dist/engine-manifest.json
+            dist/lafke-engine.spdx.json
+          retention-days: 2
           if-no-files-found: error
 
   attest:

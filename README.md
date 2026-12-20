@@ -116,3 +116,8 @@ Native verification checks the complete archive member list before extraction.
 Only a regular executable and LICENSE are accepted. A missing or incomplete
 Engine audit report blocks the native receipt. Run `python3 -B scripts/test_archive.py`
 and `sh scripts/test-native.sh` to exercise rejection paths locally.
+
+Build archives and native receipts travel together. The SPDX inventory travels
+separately. The draft job removes receipts and checks all nine names before
+creating the draft. Workflow artifacts expire after two days. Published GitHub
+Release assets retain their existing lifetime.

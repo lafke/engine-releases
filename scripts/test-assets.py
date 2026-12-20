@@ -17,8 +17,9 @@ def check(draft, expected):
 
 with tempfile.TemporaryDirectory() as dist:
     release = {"draft": True, "tag_name": "v1.2.3", "assets": []}
-    for i in range(9):
-        name = f"asset-{i}"
+    archives = [f"lafke-engine_{os}_{arch}." + ("zip" if os == "windows" else "tar.gz")
+                for os in ("linux", "darwin", "windows") for arch in ("amd64", "arm64")]
+    for name in archives + ["engine-manifest.json", "checksums.txt", "lafke-engine.spdx.json"]:
         data = name.encode()
         Path(dist, name).write_bytes(data)
         release["assets"].append(dict(name=name, state="uploaded",
@@ -31,5 +32,10 @@ with tempfile.TemporaryDirectory() as dist:
         changed = copy.deepcopy(release)
         changed["assets"][0][key] = value
         check(changed, 1)
-    Path(dist, "asset-0").write_bytes(b"changed")
+    Path(dist, archives[0]).rename(Path(dist, "unexpected"))
+    renamed = copy.deepcopy(release)
+    renamed["assets"][0]["name"] = "unexpected"
+    check(renamed, 1)
+    Path(dist, "unexpected").rename(Path(dist, archives[0]))
+    Path(dist, archives[0]).write_bytes(b"changed")
     check(release, 1)

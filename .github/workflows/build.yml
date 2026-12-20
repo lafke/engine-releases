@@ -21,8 +21,11 @@ jobs:
       cli: ${{ steps.main.outputs.cli }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - run: sh scripts/test-native.sh
       - run: python3 scripts/test-assets.py
+      - run: python3 -B scripts/test_archive.py
       - id: main
         env:
           GH_TOKEN: ${{ secrets.ENGINE_ACCESS_TOKEN }}
@@ -48,6 +51,8 @@ jobs:
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: lafke/engine
@@ -77,6 +82,7 @@ jobs:
         shell: bash
         run: |
           sh scripts/check-runner.sh ${{ matrix.goos }} ${{ matrix.goarch }}
+          trap 'rm -f "$RUNNER_TEMP/qa.log"' EXIT
           sh scripts/qa.sh ${{ matrix.goos }} ${{ matrix.goarch }} >"$RUNNER_TEMP/qa.log" 2>&1 || {
             echo "Native package QA failed"
             exit 1
