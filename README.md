@@ -46,6 +46,27 @@ The workflow checks package names and versions, registry checksums and Git
 revisions. A single inventory covers all platforms. It does not identify which
 dependencies the linker included in each binary.
 
+## Check a build without publishing
+
+Run **Actions → Build → Run workflow** on `main`, or use the GitHub CLI.
+
+```sh
+gh workflow run build.yml --repo lafke/engine-releases --ref main
+```
+
+Build resolves the Engine and CLI main commits once for all jobs. It uses
+disposable rulepack keys and version `dev`. It creates no tags, releases,
+attestations or downloadable packages. Check the revisions in the job logs
+before using a run as evidence for a candidate.
+
+Build and Release check the packaged executable for host paths and exposed
+decryption keys. Where it runs, they check the version, protocol, build
+features and Engine hardening. Build also checks CLI selection, a signed
+rule override and rejection of a modified signature. Linux amd64 exercises
+the SPDX export and a one-archive manifest. Windows arm64 on an x64 runner
+gets static PE checks only. Build also compiles and runs a separate Windows
+arm64 package on `windows-11-arm`. Release keeps the x64 cross-build.
+
 Only **Release** publishes. It requires all six archive checksums before
 creating a draft and both provenance and SBOM attestations before publication.
 

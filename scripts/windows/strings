@@ -1,0 +1,11 @@
+#!/bin/sh
+# Git Bash may lack binutils. Scan the whole file for printable ASCII and
+# tabs, with the same minimum length as strings -a -n 4.
+exec python3 - "$1" <<'PY'
+import re
+import sys
+from pathlib import Path
+
+for match in re.finditer(rb"[\t -~]{4,}", Path(sys.argv[1]).read_bytes()):
+    sys.stdout.buffer.write(match.group() + b"\n")
+PY

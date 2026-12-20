@@ -13,7 +13,24 @@ permissions:
   contents: read
 
 jobs:
+  source:
+    runs-on: ubuntu-latest
+    outputs:
+      engine: ${{ steps.main.outputs.engine }}
+      cli: ${{ steps.main.outputs.cli }}
+    steps:
+      - id: main
+        env:
+          GH_TOKEN: ${{ secrets.ENGINE_ACCESS_TOKEN }}
+          CLI_TOKEN: ${{ github.token }}
+        run: |
+          engine=$(gh api repos/lafke/engine/commits/main --jq .sha)
+          cli=$(GH_TOKEN="$CLI_TOKEN" gh api repos/lafke/lafke/commits/main --jq .sha)
+          echo "engine=$engine" >> "$GITHUB_OUTPUT"
+          echo "cli=$cli" >> "$GITHUB_OUTPUT"
+
   package:
+    needs: source
     strategy:
       fail-fast: false
       matrix:
@@ -24,6 +41,8 @@ jobs:
           - { goos: darwin, goarch: arm64, runner: macos-latest, target: aarch64-apple-darwin }
           - { goos: windows, goarch: amd64, runner: windows-latest, target: x86_64-pc-windows-msvc }
           - { goos: windows, goarch: arm64, runner: windows-latest, target: aarch64-pc-windows-msvc }
+          # Exercise the same target natively in addition to the release cross-build.
+          - { goos: windows, goarch: arm64, runner: windows-11-arm, target: aarch64-pc-windows-msvc }
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -31,28 +50,28 @@ jobs:
         with:
           repository: lafke/engine
           path: engine
+          ref: ${{ needs.source.outputs.engine }}
           token: ${{ secrets.ENGINE_ACCESS_TOKEN }}
+          persist-credentials: false
       - name: Rust toolchain
         shell: bash
         run: |
           rustup toolchain install stable --profile minimal --target ${{ matrix.target }}
           rustc --version
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          workspaces: engine
-          key: ${{ matrix.target }}
-      - name: Package
+          repository: lafke/lafke
+          path: cli
+          ref: ${{ needs.source.outputs.cli }}
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: cli/go.mod
+          cache-dependency-path: cli/go.sum
+      - name: Confirm native Windows Arm64 runner
+        if: matrix.runner == 'windows-11-arm'
         shell: bash
-        env:
-          RULEPACK_PUBLIC_KEY: ${{ secrets.RULEPACK_PUBLIC_KEY }}
-          RULEPACK_DECRYPTION_KEY: ${{ secrets.RULEPACK_DECRYPTION_KEY }}
-        run: sh scripts/package.sh ${{ matrix.goos }} ${{ matrix.goarch }} dev
-      - name: Smoke test
-        env:
-          RULEPACK_DECRYPTION_KEY: ${{ secrets.RULEPACK_DECRYPTION_KEY }}
-        if: matrix.goos == 'linux' && matrix.goarch == 'amd64'
+        run: test "$RUNNER_ARCH" = ARM64
+      - name: Package and verify with disposable keys
         shell: bash
-        run: |
-          mkdir smoke && tar -xzf dist/lafke-engine_linux_amd64.tar.gz -C smoke
-          smoke/lafke-engine version
-          (cd engine && bash scripts/verify-release.sh ../smoke/lafke-engine dev)
+        run: sh scripts/qa.sh ${{ matrix.goos }} ${{ matrix.goarch }}
