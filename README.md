@@ -37,6 +37,9 @@ version, or `LAFKE_ENGINE` to use an executable at another path.
 Release tags are engine versions (`v1.2.3`). They are independent of the CLI's versions;
 the protocol version in the manifest decides which CLI can use which engine.
 
+The Release workflow accepts a lightweight version tag on the current Engine
+`main` commit. It checks out that commit by SHA for every archive and the SBOM.
+
 ## Verify a download
 
 Download an archive from the [releases page](https://github.com/lafke/engine-releases/releases),

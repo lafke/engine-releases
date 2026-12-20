@@ -23,16 +23,19 @@ env:
 jobs:
   verify:
     runs-on: ubuntu-latest
+    outputs:
+      revision: ${{ steps.source.outputs.revision }}
     steps:
-      - name: Check that the tag is a version and points at main in the engine
+      - id: source
+        name: Check that the tag is a version and points at main in the engine
         env:
           GH_TOKEN: ${{ secrets.ENGINE_ACCESS_TOKEN }}
         run: |
-          case "$TAG" in
-            v[0-9]*.[0-9]*.[0-9]*) ;;
-            *) echo "invalid tag: $TAG" >&2; exit 1 ;;
-          esac
-          engine_tag=$(gh api "repos/lafke/engine/commits/${TAG}" --jq .sha)
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Expected a vX.Y.Z tag" >&2
+            exit 1
+          fi
+          engine_tag=$(gh api "repos/lafke/engine/git/ref/tags/$TAG" --jq '.object | select(.type == "commit") | .sha')
           engine_main=$(gh api repos/lafke/engine/commits/main --jq .sha)
           if [ "$engine_tag" != "$engine_main" ]; then
             echo "$TAG must point at the current main commit of lafke/engine." >&2
@@ -40,6 +43,7 @@ jobs:
             echo "main: $engine_main" >&2
             exit 1
           fi
+          echo "revision=$engine_tag" >> "$GITHUB_OUTPUT"
 
   package:
     needs: verify
@@ -60,8 +64,9 @@ jobs:
         with:
           repository: lafke/engine
           path: engine
-          ref: ${{ env.TAG }}
+          ref: ${{ needs.verify.outputs.revision }}
           token: ${{ secrets.ENGINE_ACCESS_TOKEN }}
+          persist-credentials: false
       - name: Rust toolchain
         shell: bash
         run: |
@@ -88,8 +93,9 @@ jobs:
         with:
           repository: lafke/engine
           path: engine
-          ref: ${{ env.TAG }}
+          ref: ${{ needs.verify.outputs.revision }}
           token: ${{ secrets.ENGINE_ACCESS_TOKEN }}
+          persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: lafke/lafke
@@ -101,7 +107,8 @@ jobs:
       - name: SPDX SBOM
         run: |
           (cd cli && go build -o "$RUNNER_TEMP/lafke" ./cmd/lafke)
-          export SOURCE_DATE_EPOCH=$(git -C engine log -1 --format=%ct)
+          SOURCE_DATE_EPOCH=$(git -C engine log -1 --format=%ct)
+          export SOURCE_DATE_EPOCH
           mkdir dist
           "$RUNNER_TEMP/lafke" lock engine --offline --no-fail
           "$RUNNER_TEMP/lafke" sbom export engine --spec spdx --offline > dist/lafke-engine.spdx.json
