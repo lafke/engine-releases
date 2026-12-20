@@ -107,11 +107,7 @@ jobs:
       - name: SPDX SBOM
         run: |
           (cd cli && go build -o "$RUNNER_TEMP/lafke" ./cmd/lafke)
-          SOURCE_DATE_EPOCH=$(git -C engine log -1 --format=%ct)
-          export SOURCE_DATE_EPOCH
-          mkdir dist
-          "$RUNNER_TEMP/lafke" lock engine --offline --no-fail
-          "$RUNNER_TEMP/lafke" sbom export engine --spec spdx --offline > dist/lafke-engine.spdx.json
+          sh scripts/sbom.sh "$RUNNER_TEMP/lafke" dist
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dist-sbom

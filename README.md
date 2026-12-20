@@ -40,6 +40,12 @@ the protocol version in the manifest decides which CLI can use which engine.
 The Release workflow accepts a lightweight version tag on the current Engine
 `main` commit. It checks out that commit by SHA for every archive and the SBOM.
 
+The SPDX 2.3 document covers the external dependencies in the Engine Cargo
+lockfile, including build, development and platform-specific dependencies.
+The workflow checks package names and versions, registry checksums and Git
+revisions. A single inventory covers all platforms. It does not identify which
+dependencies the linker included in each binary.
+
 ## Verify a download
 
 Download an archive from the [releases page](https://github.com/lafke/engine-releases/releases),
