@@ -14,21 +14,16 @@ ext=
 if [ "$os" = windows ]; then ext=.exe; fi
 name="lafke-engine_${os}_${arch}"
 if [ "$os" = windows ]; then
-  python3 -m zipfile -e "$OUT_DIR/$name.zip" "$work"
+  archive="$OUT_DIR/$name.zip"
+  python3 -m zipfile -e "$archive" "$work"
 else
-  tar -xzf "$OUT_DIR/$name.tar.gz" -C "$work"
+  archive="$OUT_DIR/$name.tar.gz"
+  tar -xzf "$archive" -C "$work"
 fi
 cmp engine/LICENSE "$work/LICENSE"
 binary="$work/lafke-engine$ext"
-export CROSS_ONLY=0
-if [ "$os" = windows ] && [ "$arch" = arm64 ] && [ "${RUNNER_ARCH:-}" = X64 ]; then
-  export CROSS_ONLY=1
-fi
+sh scripts/check-runner.sh "$os" "$arch"
 python3 scripts/check-package.py "$work" "$os" "$arch" "$version"
-if [ "${CROSS_ONLY:-}" = 1 ]; then
-  echo "Windows arm64 cross-build only. Runtime checks skipped."
-  exit 0
-fi
 
 if [ "$os" = windows ]; then
   # The Engine audit reads UTF-8 Rust sources and invokes strings by name.
@@ -45,12 +40,11 @@ fi
   exit 1
 }
 
-if [ "$version" = dev ]; then
-  unset RULEPACK_PUBLIC_KEY RULEPACK_DECRYPTION_KEY
-  (cd cli && go build -o "$work/lafke$ext" ./cmd/lafke)
-  if command -v cygpath >/dev/null 2>&1; then binary=$(cygpath -m "$binary"); fi
-  LAFKE_ENGINE="$binary" "$work/lafke$ext" engine info --format json > "$work/info.json"
-  python3 - "$work" "$binary" <<'PYTHON'
+unset RULEPACK_PUBLIC_KEY RULEPACK_DECRYPTION_KEY
+(cd cli && go build -o "$work/lafke$ext" ./cmd/lafke)
+if command -v cygpath >/dev/null 2>&1; then binary=$(cygpath -m "$binary"); fi
+LAFKE_ENGINE="$binary" "$work/lafke$ext" engine info --format json > "$work/info.json"
+python3 - "$work" "$binary" "$archive" "$version" <<'PYTHON'
 import hashlib
 import json
 from pathlib import Path
@@ -58,8 +52,10 @@ import sys
 
 info = json.loads((Path(sys.argv[1]) / "info.json").read_bytes())
 digest = hashlib.sha256(Path(sys.argv[2]).read_bytes()).hexdigest()
-if info["protocol"] != 1 or info["sha256"] != digest:
+if info["version"] != sys.argv[4] or info["protocol"] != 1 or info["sha256"] != digest:
     sys.exit("CLI selected the wrong engine")
 print("CLI verified protocol 1 and binary SHA-256")
+archive = Path(sys.argv[3])
+checksum = hashlib.sha256(archive.read_bytes()).hexdigest()
+Path(str(archive) + ".native").write_bytes(f"{checksum}  {archive.name}\n".encode())
 PYTHON
-fi

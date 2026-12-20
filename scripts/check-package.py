@@ -35,8 +35,6 @@ if platform == "windows":
     machine = {"amd64": b"\x64\x86", "arm64": b"\x64\xaa"}[arch]
     if data[:2] != b"MZ" or data[pe:pe + 6] != b"PE\0\0" + machine:
         sys.exit("Unexpected PE machine")
-    if os.environ.get("CROSS_ONLY") == "1":
-        sys.exit(0)
 
 revision = subprocess.check_output(["git", "-C", "engine", "rev-parse", "HEAD"], text=True).strip()
 expected = dict(revision=revision, dirty=False, profile="release", release_rulepacks=True,
@@ -46,6 +44,16 @@ version = json.loads(subprocess.check_output([binary, "version"]))
 print(version)
 if version["protocol"] != 1 or version["version"] != tag or not expected.items() <= version["build"].items():
     sys.exit("Unexpected release metadata")
+
+fixture = work / "fixture"
+fixture.mkdir()
+(fixture / "sample.py").write_text("import os\nos.system(input())\n", encoding="utf-8")
+findings = json.loads(subprocess.check_output(
+    [binary, "analyze"], input=json.dumps({"root": str(fixture)}).encode(), timeout=90))
+if not any(f["id"] == "sast:py/command-injection" and
+           f["location"]["file"] == "sample.py" and f["location"]["line"] == 2
+           for f in findings):
+    sys.exit("Missing expected SAST finding")
 
 if tag != "dev":
     sys.exit(0)

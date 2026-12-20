@@ -24,12 +24,14 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     outputs:
+      cli: ${{ steps.source.outputs.cli }}
       revision: ${{ steps.source.outputs.revision }}
     steps:
       - id: source
         name: Check that the tag is a version and points at main in the engine
         env:
           GH_TOKEN: ${{ secrets.ENGINE_ACCESS_TOKEN }}
+          CLI_TOKEN: ${{ github.token }}
         run: |
           if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "Expected a vX.Y.Z tag" >&2
@@ -43,6 +45,8 @@ jobs:
             echo "main: $engine_main" >&2
             exit 1
           fi
+          cli=$(GH_TOKEN="$CLI_TOKEN" gh api repos/lafke/lafke/commits/main --jq .sha)
+          echo "cli=$cli" >> "$GITHUB_OUTPUT"
           echo "revision=$engine_tag" >> "$GITHUB_OUTPUT"
 
   package:
@@ -53,10 +57,10 @@ jobs:
         include:
           - { goos: linux, goarch: amd64, runner: ubuntu-latest, target: x86_64-unknown-linux-gnu }
           - { goos: linux, goarch: arm64, runner: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu }
-          - { goos: darwin, goarch: amd64, runner: macos-latest, target: x86_64-apple-darwin }
-          - { goos: darwin, goarch: arm64, runner: macos-latest, target: aarch64-apple-darwin }
+          - { goos: darwin, goarch: amd64, runner: macos-15-intel, target: x86_64-apple-darwin }
+          - { goos: darwin, goarch: arm64, runner: macos-15, target: aarch64-apple-darwin }
           - { goos: windows, goarch: amd64, runner: windows-latest, target: x86_64-pc-windows-msvc }
-          - { goos: windows, goarch: arm64, runner: windows-latest, target: aarch64-pc-windows-msvc }
+          - { goos: windows, goarch: arm64, runner: windows-11-arm, target: aarch64-pc-windows-msvc }
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -70,20 +74,37 @@ jobs:
       - name: Rust toolchain
         shell: bash
         run: |
-          rustup toolchain install stable --profile minimal --target ${{ matrix.target }}
+          rustup toolchain install stable-${{ matrix.target }} --profile minimal
+          rustup default stable-${{ matrix.target }}
           rustc --version
+          test "$(rustc -vV | sed -n 's/^host: //p')" = "${{ matrix.target }}"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: lafke/lafke
+          path: cli
+          ref: ${{ needs.verify.outputs.cli }}
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          architecture: ${{ runner.arch == 'ARM64' && 'arm64' || 'x64' }}
+          go-version-file: cli/go.mod
+          cache: false
       - name: Package
         shell: bash
         env:
           RULEPACK_PUBLIC_KEY: ${{ secrets.RULEPACK_PUBLIC_KEY }}
           RULEPACK_DECRYPTION_KEY: ${{ secrets.RULEPACK_DECRYPTION_KEY }}
         run: |
+          sh scripts/check-runner.sh ${{ matrix.goos }} ${{ matrix.goarch }}
+          exec >"$RUNNER_TEMP/package.log" 2>&1
           sh scripts/package.sh ${{ matrix.goos }} ${{ matrix.goarch }} "$TAG"
           sh scripts/verify.sh ${{ matrix.goos }} ${{ matrix.goarch }} "$TAG"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dist-${{ matrix.goos }}-${{ matrix.goarch }}
-          path: dist/*
+          path: |
+            dist/lafke-engine_${{ matrix.goos }}_${{ matrix.goarch }}.${{ matrix.goos == 'windows' && 'zip' || 'tar.gz' }}
+            dist/lafke-engine_${{ matrix.goos }}_${{ matrix.goarch }}.*.native
           if-no-files-found: error
 
   sbom:
@@ -102,18 +123,21 @@ jobs:
         with:
           repository: lafke/lafke
           path: cli
+          ref: ${{ needs.verify.outputs.cli }}
+          persist-credentials: false
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
+          architecture: ${{ runner.arch == 'ARM64' && 'arm64' || 'x64' }}
           go-version-file: cli/go.mod
-          cache-dependency-path: cli/go.sum
+          cache: false
       - name: SPDX SBOM
         run: |
           (cd cli && go build -o "$RUNNER_TEMP/lafke" ./cmd/lafke)
-          sh scripts/sbom.sh "$RUNNER_TEMP/lafke" dist
+          sh scripts/sbom.sh "$RUNNER_TEMP/lafke" dist >"$RUNNER_TEMP/sbom.log" 2>&1
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dist-sbom
-          path: dist/*
+          path: dist/lafke-engine.spdx.json
           if-no-files-found: error
 
   draft:
@@ -130,6 +154,8 @@ jobs:
           path: dist
       - name: Manifest
         run: |
+          sh scripts/check-native.sh dist
+          rm dist/*.native
           mkdir probe
           tar -xzf dist/lafke-engine_linux_amd64.tar.gz -C probe
           protocol=$(probe/lafke-engine version | jq -r .protocol)

@@ -1,0 +1,46 @@
+#!/bin/sh
+set -eu
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+reject() {
+  if "$@" >/dev/null 2>&1; then echo "Unexpected success" >&2; exit 1; fi
+}
+reject env RUNNER_OS=Windows RUNNER_ARCH=X64 sh scripts/check-runner.sh windows arm64
+reject env RUNNER_OS= RUNNER_ARCH= sh scripts/check-runner.sh linux amd64
+for os in linux darwin windows; do
+  ext=tar.gz
+  if [ "$os" = windows ]; then ext=zip; fi
+  for arch in amd64 arm64; do
+    archive="lafke-engine_${os}_${arch}.$ext"
+    echo sample > "$work/$archive"
+    reject sh scripts/check-native.sh "$work"
+    (cd "$work" && sha256sum "$archive" > "$archive.native")
+  done
+done
+sh scripts/check-native.sh "$work"
+echo changed >> "$work/$archive"
+reject sh scripts/check-native.sh "$work"
+# Probe the tagged verification path with a stand-in engine.
+mkdir "$work/engine"
+git -C "$work/engine" init -q
+git -C "$work/engine" -c user.name=test -c user.email=test@example.invalid commit -qm initial --allow-empty
+cat > "$work/lafke-engine" <<'PROBE'
+#!/bin/sh
+case "$1" in
+  version)
+    printf '{"version":"v1.2.3","protocol":%s,"build":{"revision":"%s","dirty":false,"profile":"release","release_rulepacks":true,"research":false,"rulepack_tool":false,"os":"linux","arch":"x86_64"}}\n' "$PROTOCOL" "$(git -C engine rev-parse HEAD)" ;;
+  analyze) cat >/dev/null; echo "$FINDINGS" ;;
+  *) exit 1 ;;
+esac
+PROBE
+chmod +x "$work/lafke-engine"
+checker="$PWD/scripts/check-package.py"
+cd "$work"
+export RULEPACK_DECRYPTION_KEY PROTOCOL=1 FINDINGS='[]'
+RULEPACK_DECRYPTION_KEY=$(openssl rand -base64 32)
+reject python3 "$checker" . linux amd64 v1.2.3
+rm -r fixture
+export FINDINGS='[{"id":"sast:py/command-injection","location":{"file":"sample.py","line":2}}]'
+reject env PROTOCOL=2 python3 "$checker" . linux amd64 v1.2.3
+reject python3 "$checker" . linux amd64 v1.2.4
+python3 "$checker" . linux amd64 v1.2.3

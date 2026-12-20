@@ -14,11 +14,14 @@ permissions:
 
 jobs:
   source:
+    # Exercise the release gate before building any package.
     runs-on: ubuntu-latest
     outputs:
       engine: ${{ steps.main.outputs.engine }}
       cli: ${{ steps.main.outputs.cli }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: sh scripts/test-native.sh
       - id: main
         env:
           GH_TOKEN: ${{ secrets.ENGINE_ACCESS_TOKEN }}
@@ -37,11 +40,9 @@ jobs:
         include:
           - { goos: linux, goarch: amd64, runner: ubuntu-latest, target: x86_64-unknown-linux-gnu }
           - { goos: linux, goarch: arm64, runner: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu }
-          - { goos: darwin, goarch: amd64, runner: macos-latest, target: x86_64-apple-darwin }
-          - { goos: darwin, goarch: arm64, runner: macos-latest, target: aarch64-apple-darwin }
+          - { goos: darwin, goarch: amd64, runner: macos-15-intel, target: x86_64-apple-darwin }
+          - { goos: darwin, goarch: arm64, runner: macos-15, target: aarch64-apple-darwin }
           - { goos: windows, goarch: amd64, runner: windows-latest, target: x86_64-pc-windows-msvc }
-          - { goos: windows, goarch: arm64, runner: windows-latest, target: aarch64-pc-windows-msvc }
-          # Exercise the same target natively in addition to the release cross-build.
           - { goos: windows, goarch: arm64, runner: windows-11-arm, target: aarch64-pc-windows-msvc }
     runs-on: ${{ matrix.runner }}
     steps:
@@ -56,8 +57,10 @@ jobs:
       - name: Rust toolchain
         shell: bash
         run: |
-          rustup toolchain install stable --profile minimal --target ${{ matrix.target }}
+          rustup toolchain install stable-${{ matrix.target }} --profile minimal
+          rustup default stable-${{ matrix.target }}
           rustc --version
+          test "$(rustc -vV | sed -n 's/^host: //p')" = "${{ matrix.target }}"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: lafke/lafke
@@ -66,12 +69,14 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
+          architecture: ${{ runner.arch == 'ARM64' && 'arm64' || 'x64' }}
           go-version-file: cli/go.mod
-          cache-dependency-path: cli/go.sum
-      - name: Confirm native Windows Arm64 runner
-        if: matrix.runner == 'windows-11-arm'
-        shell: bash
-        run: test "$RUNNER_ARCH" = ARM64
+          cache: false
       - name: Package and verify with disposable keys
         shell: bash
-        run: sh scripts/qa.sh ${{ matrix.goos }} ${{ matrix.goarch }}
+        run: |
+          sh scripts/check-runner.sh ${{ matrix.goos }} ${{ matrix.goarch }}
+          sh scripts/qa.sh ${{ matrix.goos }} ${{ matrix.goarch }} >"$RUNNER_TEMP/qa.log" 2>&1 || {
+            echo "Native package QA failed"
+            exit 1
+          }

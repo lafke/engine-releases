@@ -59,13 +59,17 @@ disposable rulepack keys and version `dev`. It creates no tags, releases,
 attestations or downloadable packages. Check the revisions in the job logs
 before using a run as evidence for a candidate.
 
-Build and Release check the packaged executable for host paths and exposed
-decryption keys. Where it runs, they check the version, protocol, build
-features and Engine hardening. Build also checks CLI selection, a signed
-rule override and rejection of a modified signature. Linux amd64 exercises
-the SPDX export and a one-archive manifest. Windows arm64 on an x64 runner
-gets static PE checks only. Build also compiles and runs a separate Windows
-arm64 package on `windows-11-arm`. Release keeps the x64 cross-build.
+Build and Release run each archive on a matching native runner for Linux,
+macOS and Windows on amd64 and arm64. Both check host paths, key exposure,
+startup, version, protocol, build features, hardening, CLI selection by digest
+and a Python command injection finding. Build also tests signed overrides and
+signature rejection. Linux amd64 exercises SPDX export and manifest generation.
+
+Release pins one CLI revision for all jobs. Each successful native check records
+the archive checksum. The draft job requires all six matching records and removes
+them before publication. A cross-build or emulated run cannot replace a native job.
+Build and audit logs stay on the runner. Run `sh scripts/test-native.sh` on Linux
+to exercise the gate without private sources or release keys.
 
 Only **Release** publishes. It requires all six archive checksums before
 creating a draft and both provenance and SBOM attestations before publication.
