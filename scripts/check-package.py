@@ -13,8 +13,9 @@ if sys.argv[1] == "--audit":
     required = {"format", "debug_artifacts", "credential_material", "source_paths",
                 "masked_literals", "api_surface", "metadata", "features"}
     checks = report.get("checks", {})
-    if (report.get("schema_version") != 1 or report.get("status") != "PASS"
-            or report.get("violations") != 0 or report.get("skipped") != 0
+    counts = {"schema_version": 1, "violations": 0, "skipped": 0}
+    if (any(type(report.get(k)) is not int or report[k] != v for k, v in counts.items())
+            or report.get("status") != "PASS"
             or report.get("target") != "/".join(sys.argv[3:])
             or not required <= checks.keys() or set(checks.values()) != {"PASS"}):
         sys.exit("release_audit: FAIL")
@@ -48,7 +49,9 @@ expected = dict(revision=revision, dirty=False, profile="release", release_rulep
                 arch="aarch64" if arch == "arm64" else "x86_64")
 version = json.loads(subprocess.check_output([binary, "version"]))
 
-if version["protocol"] != 1 or version["version"] != tag or not expected.items() <= version["build"].items():
+if (type(version["protocol"]) is not int or version["protocol"] != 1 or version["version"] != tag
+        or any(type(version["build"].get(k)) is not type(v) or version["build"][k] != v
+               for k, v in expected.items())):
     sys.exit("Unexpected release metadata")
 
 fixture = work / "fixture"

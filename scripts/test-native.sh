@@ -52,3 +52,14 @@ echo '{}' > report
 reject python3 "$checker" --audit report linux amd64
 echo '{"status":"PASS","checks":{},"target":"linux/amd64"}' > report
 reject python3 "$checker" --audit report linux amd64
+cat > report <<'JSON'
+{"schema_version":1,"status":"PASS","target":"linux/amd64","skipped":0,"violations":0,"checks":{"format":"PASS","debug_artifacts":"PASS","credential_material":"PASS","source_paths":"PASS","masked_literals":"PASS","api_surface":"PASS","metadata":"PASS","features":"PASS"}}
+JSON
+python3 "$checker" --audit report linux amd64
+reject python3 "$checker" --audit report linux arm64
+for state in SKIPPED ERROR FAIL UNSUPPORTED; do
+  sed "s/\"features\":\"PASS\"/\"features\":\"$state\"/" report > invalid
+  reject python3 "$checker" --audit invalid linux amd64
+done
+sed 's/"skipped":0/"skipped":false/' report > invalid
+reject python3 "$checker" --audit invalid linux amd64
