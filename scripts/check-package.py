@@ -8,6 +8,18 @@ from pathlib import Path
 import subprocess
 import sys
 
+if sys.argv[1] == "--audit":
+    report = json.loads(Path(sys.argv[2]).read_bytes())
+    required = {"format", "debug_artifacts", "credential_material", "source_paths",
+                "masked_literals", "api_surface", "metadata", "features"}
+    checks = report.get("checks", {})
+    if (report.get("schema_version") != 1 or report.get("status") != "PASS"
+            or report.get("violations") != 0 or report.get("skipped") != 0
+            or report.get("target") != "/".join(sys.argv[3:])
+            or not required <= checks.keys() or set(checks.values()) != {"PASS"}):
+        sys.exit("release_audit: FAIL")
+    sys.exit(0)
+
 work = Path(sys.argv[1]).resolve()
 platform, arch, tag = sys.argv[2:]
 binary = work / ("lafke-engine.exe" if platform == "windows" else "lafke-engine")
@@ -30,18 +42,12 @@ for root in (Path("engine").resolve(), cargo.resolve(), work):
         sys.exit("Host path in binary")
 
 print("Engine SHA-256", hashlib.sha256(data).hexdigest())
-if platform == "windows":
-    pe = int.from_bytes(data[60:64], "little")
-    machine = {"amd64": b"\x64\x86", "arm64": b"\x64\xaa"}[arch]
-    if data[:2] != b"MZ" or data[pe:pe + 6] != b"PE\0\0" + machine:
-        sys.exit("Unexpected PE machine")
-
 revision = subprocess.check_output(["git", "-C", "engine", "rev-parse", "HEAD"], text=True).strip()
 expected = dict(revision=revision, dirty=False, profile="release", release_rulepacks=True,
                 research=False, rulepack_tool=False, os="macos" if platform == "darwin" else platform,
                 arch="aarch64" if arch == "arm64" else "x86_64")
 version = json.loads(subprocess.check_output([binary, "version"]))
-print(version)
+
 if version["protocol"] != 1 or version["version"] != tag or not expected.items() <= version["build"].items():
     sys.exit("Unexpected release metadata")
 

@@ -15,30 +15,17 @@ if [ "$os" = windows ]; then ext=.exe; fi
 name="lafke-engine_${os}_${arch}"
 if [ "$os" = windows ]; then
   archive="$OUT_DIR/$name.zip"
-  python3 -m zipfile -e "$archive" "$work"
 else
   archive="$OUT_DIR/$name.tar.gz"
-  tar -xzf "$archive" -C "$work"
 fi
+python3 scripts/archive.py "$archive" "$work" "$os"
 cmp engine/LICENSE "$work/LICENSE"
 binary="$work/lafke-engine$ext"
 sh scripts/check-runner.sh "$os" "$arch"
+export PYTHONUTF8=1
+bash engine/scripts/verify-release.sh "$binary" "$version" "$os/$arch" > "$work/audit.json"
+python3 scripts/check-package.py --audit "$work/audit.json" "$os" "$arch"
 python3 scripts/check-package.py "$work" "$os" "$arch" "$version"
-
-if [ "$os" = windows ]; then
-  # The Engine audit reads UTF-8 Rust sources and invokes strings by name.
-  export PYTHONUTF8=1
-  if ! command -v strings >/dev/null 2>&1; then
-    echo "Using the Windows strings fallback"
-    export PATH="$PWD/scripts/windows:$PATH"
-  fi
-fi
-
-# The verifier may quote private source literals on failure.
-(cd engine && bash scripts/verify-release.sh "$binary" "$version") > "$work/audit.log" 2>&1 || {
-  echo "Engine hardening check failed (exit $?)" >&2
-  exit 1
-}
 
 unset RULEPACK_PUBLIC_KEY RULEPACK_DECRYPTION_KEY
 (cd cli && go build -o "$work/lafke$ext" ./cmd/lafke)

@@ -47,3 +47,8 @@ export FINDINGS='[{"id":"sast:py/command-injection","location":{"file":"sample.p
 reject env PROTOCOL=2 python3 "$checker" . linux amd64 v1.2.3
 reject python3 "$checker" . linux amd64 v1.2.4
 python3 "$checker" . linux amd64 v1.2.3
+reject python3 "$checker" --audit absent linux amd64
+echo '{}' > report
+reject python3 "$checker" --audit report linux amd64
+echo '{"status":"PASS","checks":{},"target":"linux/amd64"}' > report
+reject python3 "$checker" --audit report linux amd64
