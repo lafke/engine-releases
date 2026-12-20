@@ -25,7 +25,8 @@ sh scripts/package.sh "$os" "$arch" dev
 
 sh scripts/verify.sh "$os" "$arch" dev "$work"
 
-if [ "$os/$arch" = linux/amd64 ]; then
+# Release generates its SBOM in a dedicated checkout. Keep this tree clean.
+if [ "$os/$arch" = linux/amd64 ] && [ "${3:-}" != --no-sbom ]; then
   unset RULEPACK_PUBLIC_KEY RULEPACK_DECRYPTION_KEY
   sh scripts/sbom.sh "$work/lafke" "$OUT_DIR"
   sh scripts/manifest.sh "$OUT_DIR" dev 1

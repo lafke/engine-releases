@@ -49,6 +49,7 @@ import hashlib
 import json
 from pathlib import Path
 import sys
+import subprocess
 
 info = json.loads((Path(sys.argv[1]) / "info.json").read_bytes())
 digest = hashlib.sha256(Path(sys.argv[2]).read_bytes()).hexdigest()
@@ -57,5 +58,15 @@ if info["version"] != sys.argv[4] or info["protocol"] != 1 or info["sha256"] != 
 print("CLI verified protocol 1 and binary SHA-256")
 archive = Path(sys.argv[3])
 checksum = hashlib.sha256(archive.read_bytes()).hexdigest()
-Path(str(archive) + ".native").write_bytes(f"{checksum}  {archive.name}\n".encode())
+
+
+def head(repo):
+    return subprocess.check_output(["git", "-C", repo, "rev-parse", "HEAD"], text=True).strip()
+
+
+revision = head("engine")
+if info["build"]["revision"] != revision:
+    sys.exit("CLI reported a different engine revision")
+record = f"{sys.argv[4]} {revision} {head('cli')} {checksum}  {archive.name}\n"
+Path(str(archive) + ".native").write_bytes(record.encode("ascii"))
 PYTHON

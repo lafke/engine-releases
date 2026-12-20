@@ -65,8 +65,10 @@ startup, version, protocol, build features, hardening, CLI selection by digest
 and a Python command injection finding. Build also tests signed overrides and
 signature rejection. Linux amd64 exercises SPDX export and manifest generation.
 
-Release pins one CLI revision for all jobs. Each successful native check records
-the archive checksum. The draft job requires all six matching records and removes
+Release pins one CLI revision for all jobs. It repeats disposable-key QA on the
+tagged source before building with release keys. Each successful package check
+records the tag, engine and CLI commits, archive name and SHA-256. The draft
+job requires all six matching records and removes
 them before publication. A cross-build or emulated run cannot replace a native job.
 Build and audit logs stay on the runner. Run `sh scripts/test-native.sh` on Linux
 to exercise the gate without private sources or release keys.

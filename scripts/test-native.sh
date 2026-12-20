@@ -13,13 +13,16 @@ for os in linux darwin windows; do
   for arch in amd64 arm64; do
     archive="lafke-engine_${os}_${arch}.$ext"
     echo sample > "$work/$archive"
-    reject sh scripts/check-native.sh "$work"
-    (cd "$work" && sha256sum "$archive" > "$archive.native")
+    reject sh scripts/check-native.sh "$work" v1.2.3 engine-sha cli-sha
+    (cd "$work" && printf 'v1.2.3 engine-sha cli-sha %s\n' "$(sha256sum "$archive")" > "$archive.native")
   done
 done
-sh scripts/check-native.sh "$work"
+sh scripts/check-native.sh "$work" v1.2.3 engine-sha cli-sha
+reject sh scripts/check-native.sh "$work" v1.2.4 engine-sha cli-sha
+reject sh scripts/check-native.sh "$work" v1.2.3 different cli-sha
+reject sh scripts/check-native.sh "$work" v1.2.3 engine-sha different
 echo changed >> "$work/$archive"
-reject sh scripts/check-native.sh "$work"
+reject sh scripts/check-native.sh "$work" v1.2.3 engine-sha cli-sha
 # Probe the tagged verification path with a stand-in engine.
 mkdir "$work/engine"
 git -C "$work/engine" init -q

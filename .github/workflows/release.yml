@@ -89,13 +89,19 @@ jobs:
           architecture: ${{ runner.arch == 'ARM64' && 'arm64' || 'x64' }}
           go-version-file: cli/go.mod
           cache: false
+      - name: Native QA with disposable keys
+        id: qa
+        shell: bash
+        run: |
+          sh scripts/check-runner.sh ${{ matrix.goos }} ${{ matrix.goarch }}
+          sh scripts/qa.sh ${{ matrix.goos }} ${{ matrix.goarch }} --no-sbom >"$RUNNER_TEMP/qa.log" 2>&1
       - name: Package
         shell: bash
         env:
           RULEPACK_PUBLIC_KEY: ${{ secrets.RULEPACK_PUBLIC_KEY }}
           RULEPACK_DECRYPTION_KEY: ${{ secrets.RULEPACK_DECRYPTION_KEY }}
         run: |
-          sh scripts/check-runner.sh ${{ matrix.goos }} ${{ matrix.goarch }}
+          test "${{ steps.qa.outcome }}" = success
           exec >"$RUNNER_TEMP/package.log" 2>&1
           sh scripts/package.sh ${{ matrix.goos }} ${{ matrix.goarch }} "$TAG"
           sh scripts/verify.sh ${{ matrix.goos }} ${{ matrix.goarch }} "$TAG"
@@ -141,7 +147,7 @@ jobs:
           if-no-files-found: error
 
   draft:
-    needs: [package, sbom]
+    needs: [verify, package, sbom]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -153,16 +159,20 @@ jobs:
           merge-multiple: true
           path: dist
       - name: Manifest
+        id: manifest
         run: |
-          sh scripts/check-native.sh dist
+          test -s dist/lafke-engine.spdx.json
+          sh scripts/check-native.sh dist "$TAG" "${{ needs.verify.outputs.revision }}" "${{ needs.verify.outputs.cli }}"
           rm dist/*.native
           mkdir probe
           tar -xzf dist/lafke-engine_linux_amd64.tar.gz -C probe
           protocol=$(probe/lafke-engine version | jq -r .protocol)
           sh scripts/manifest.sh dist "$TAG" "$protocol"
       - name: Checksums
+        id: checksums
         working-directory: dist
         run: |
+          test "${{ steps.manifest.outcome }}" = success
           sha256sum lafke-engine* engine-manifest.json > checksums.txt
           sha256sum --check checksums.txt
           jq -er '.archives | select(length == 6) | to_entries[] | "\(.value)  \(.key)"' engine-manifest.json | sha256sum --check
@@ -170,6 +180,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          test "${{ steps.checksums.outcome }}" = success
           gh release create "$TAG" dist/* \
             --repo "$GITHUB_REPOSITORY" \
             --target main \
