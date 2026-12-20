@@ -22,6 +22,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: sh scripts/test-native.sh
+      - run: python3 scripts/test-assets.py
       - id: main
         env:
           GH_TOKEN: ${{ secrets.ENGINE_ACCESS_TOKEN }}

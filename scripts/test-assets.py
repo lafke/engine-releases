@@ -1,0 +1,35 @@
+"""Exercise draft checks offline without any repository access."""
+import copy
+import hashlib
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+
+def check(draft, expected):
+    result = subprocess.run([sys.executable, "scripts/check-assets.py", dist, "v1.2.3"],
+                            input=json.dumps(draft), text=True, capture_output=True)
+    if result.returncode != expected:
+        sys.exit("Unexpected draft verification result")
+
+
+with tempfile.TemporaryDirectory() as dist:
+    release = {"draft": True, "tag_name": "v1.2.3", "assets": []}
+    for i in range(9):
+        name = f"asset-{i}"
+        data = name.encode()
+        Path(dist, name).write_bytes(data)
+        release["assets"].append(dict(name=name, state="uploaded",
+                                      digest="sha256:" + hashlib.sha256(data).hexdigest()))
+    check(release, 0)
+    check(dict(release, draft=False), 1)
+    check(dict(release, tag_name="v1.2.4"), 1)
+    check(dict(release, assets=release["assets"][:-1]), 1)
+    for key, value in [("digest", None), ("state", "open"), ("name", "asset-3")]:
+        changed = copy.deepcopy(release)
+        changed["assets"][0][key] = value
+        check(changed, 1)
+    Path(dist, "asset-0").write_bytes(b"changed")
+    check(release, 1)

@@ -75,6 +75,11 @@ to exercise the gate without private sources or release keys.
 
 Only **Release** publishes. It requires all six archive checksums before
 creating a draft and both provenance and SBOM attestations before publication.
+The workflow checks the checksum file digest again before attestation and
+publication. It compares all nine draft assets against the verified files by
+name, upload state and SHA-256 before publishing the same draft by ID. Missing
+GitHub asset digests block publication. Run `python3 scripts/test-assets.py`
+to test this comparison offline.
 
 ## Verify a download
 
