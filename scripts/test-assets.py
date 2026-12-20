@@ -28,7 +28,7 @@ with tempfile.TemporaryDirectory() as dist:
     check(dict(release, draft=False), 1)
     check(dict(release, tag_name="v1.2.4"), 1)
     check(dict(release, assets=release["assets"][:-1]), 1)
-    for key, value in [("digest", None), ("state", "open"), ("name", "asset-3")]:
+    for key, value in [("digest", None), ("state", "open"), ("name", archives[3])]:
         changed = copy.deepcopy(release)
         changed["assets"][0][key] = value
         check(changed, 1)

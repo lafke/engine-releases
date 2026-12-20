@@ -20,6 +20,16 @@ def unpack(path, work, windows):
             members = archive.getmembers()
             names = [m.name for m in members]
             regular = all(m.isreg() and m.size > 0 for m in members)
+            # tarfile stops at the first end marker. Read through the gzip
+            # trailer to check its CRC and reject appended non-padding bytes.
+            archive.fileobj.seek(archive.offset)
+            padding = 0
+            while block := archive.fileobj.read(65536):
+                if block.strip(b"\0"):
+                    raise ValueError("archive_trailer")
+                padding += len(block)
+            if padding < 1024:
+                raise ValueError("archive_trailer")
             reader = archive.extractfile
         if not regular or sorted(names) != ["LICENSE", binary]:
             raise ValueError("archive_contents")

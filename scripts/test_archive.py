@@ -34,6 +34,18 @@ class ArchiveTests(unittest.TestCase):
                         unpack(path, Path(tmp), windows)
                         self.assertEqual((Path(tmp) / binary).read_bytes(), b"ok")
 
+    def test_truncated_gzip_trailer(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "archive"
+            with tarfile.open(path, "w:gz") as archive:
+                for name in ("LICENSE", "lafke-engine"):
+                    member = tarfile.TarInfo(name)
+                    member.size = 2
+                    archive.addfile(member, io.BytesIO(b"ok"))
+            path.write_bytes(path.read_bytes()[:-4])
+            with self.assertRaises((EOFError, OSError, tarfile.ReadError)):
+                unpack(path, Path(tmp), False)
+
     def test_corruption(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "archive"
