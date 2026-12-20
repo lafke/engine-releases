@@ -46,6 +46,9 @@ The workflow checks package names and versions, registry checksums and Git
 revisions. A single inventory covers all platforms. It does not identify which
 dependencies the linker included in each binary.
 
+Only **Release** publishes. It requires all six archive checksums before
+creating a draft and both provenance and SBOM attestations before publication.
+
 ## Verify a download
 
 Download an archive from the [releases page](https://github.com/lafke/engine-releases/releases),
@@ -61,6 +64,11 @@ gh attestation verify lafke-engine_linux_amd64.tar.gz --repo lafke/engine-releas
 # 3. the executable inside carries its own attestation
 tar -xzf lafke-engine_linux_amd64.tar.gz
 gh attestation verify lafke-engine --repo lafke/engine-releases
+
+# 4. verify the SPDX attestation for the executable
+gh attestation verify lafke-engine --repo lafke/engine-releases \
+  --signer-workflow lafke/engine-releases/.github/workflows/release.yml \
+  --predicate-type https://spdx.dev/Document/v2.3
 ```
 
 On macOS use `shasum -a 256 --check` in place of `sha256sum --check`.

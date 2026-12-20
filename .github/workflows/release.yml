@@ -134,7 +134,10 @@ jobs:
           sh scripts/manifest.sh dist "$TAG" "$protocol"
       - name: Checksums
         working-directory: dist
-        run: sha256sum lafke-engine* engine-manifest.json > checksums.txt
+        run: |
+          sha256sum lafke-engine* engine-manifest.json > checksums.txt
+          sha256sum --check checksums.txt
+          jq -er '.archives | select(length == 6) | to_entries[] | "\(.value)  \(.key)"' engine-manifest.json | sha256sum --check
       - name: Create draft release
         env:
           GH_TOKEN: ${{ github.token }}
