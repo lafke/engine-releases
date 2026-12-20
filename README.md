@@ -121,3 +121,15 @@ Build archives and native receipts travel together. The SPDX inventory travels
 separately. The draft job removes receipts and checks all nine names before
 creating the draft. Workflow artifacts expire after two days. Published GitHub
 Release assets retain their existing lifetime.
+
+To require this repository's release workflow as the signer, use a version of
+GitHub CLI with `--signer-workflow` support. Apply the same policy to the
+manifest, archive and extracted executable. For example, run
+
+```sh
+gh attestation verify engine-manifest.json --repo lafke/engine-releases \
+  --signer-workflow lafke/engine-releases/.github/workflows/release.yml
+```
+
+If verification fails, stop and inspect the signer and CLI version. A change to
+a reusable signing workflow requires a new identity review.
