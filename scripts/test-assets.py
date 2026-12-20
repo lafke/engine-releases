@@ -39,3 +39,13 @@ with tempfile.TemporaryDirectory() as dist:
     Path(dist, "unexpected").rename(Path(dist, archives[0]))
     Path(dist, archives[0]).write_bytes(b"changed")
     check(release, 1)
+
+with tempfile.TemporaryDirectory() as dist:
+    for name in archives + [a + ".native" for a in archives] + ["lafke-engine.spdx.json"]:
+        Path(dist, name).write_bytes(b"sample")
+    command = [sys.executable, "scripts/check-assets.py", dist, "--intermediate"]
+    subprocess.run(command, check=True)
+    Path(dist, "canary.native").write_bytes(b"canary-content")
+    result = subprocess.run(command, capture_output=True)
+    if result.returncode == 0 or b"canary" in result.stdout + result.stderr:
+        sys.exit("Unexpected intermediate asset verification result")
