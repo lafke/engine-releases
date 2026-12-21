@@ -82,8 +82,9 @@ jobs:
         shell: bash
         run: |
           sh scripts/check-runner.sh ${{ matrix.goos }} ${{ matrix.goarch }}
-          trap 'rm -f "$RUNNER_TEMP/qa.log"' EXIT
+          export QA_AUDIT="$RUNNER_TEMP/qa-audit.json"
+          trap 'rm -f "$RUNNER_TEMP/qa.log" "$QA_AUDIT"' EXIT
           sh scripts/qa.sh ${{ matrix.goos }} ${{ matrix.goarch }} >"$RUNNER_TEMP/qa.log" 2>&1 || {
-            echo "Native package QA failed"
+            python3 scripts/check-package.py --audit-failure "$QA_AUDIT"
             exit 1
           }

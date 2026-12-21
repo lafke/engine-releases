@@ -23,8 +23,9 @@ cmp engine/LICENSE "$work/LICENSE"
 binary="$work/lafke-engine$ext"
 sh scripts/check-runner.sh "$os" "$arch"
 export PYTHONUTF8=1
-bash engine/scripts/verify-release.sh "$binary" "$version" "$os/$arch" > "$work/audit.json"
-python3 scripts/check-package.py --audit "$work/audit.json" "$os" "$arch"
+audit=${QA_AUDIT:-"$work/audit.json"}
+bash engine/scripts/verify-release.sh "$binary" "$version" "$os/$arch" > "$audit"
+python3 scripts/check-package.py --audit "$audit" "$os" "$arch"
 python3 scripts/check-package.py "$work" "$os" "$arch" "$version"
 
 unset RULEPACK_PUBLIC_KEY RULEPACK_DECRYPTION_KEY

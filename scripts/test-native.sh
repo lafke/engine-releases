@@ -63,3 +63,15 @@ for state in SKIPPED ERROR FAIL UNSUPPORTED; do
 done
 sed 's/"skipped":0/"skipped":false/' report > invalid
 reject python3 "$checker" --audit invalid linux amd64
+
+# A failed build may expose only known audit names and states.
+diagnose() {
+  if python3 "$checker" --audit-failure "$1" >diagnostic 2>&1; then exit 1; fi
+  test "$(cat diagnostic)" = "$2"
+}
+diagnose absent 'Native package QA failed'
+diagnose report 'Native package QA failed'
+echo '{"checks":{"debug_artifacts":"ERROR","other":"FAIL","features":"dummy-sensitive","metadata":"SKIPPED"}}' > invalid
+diagnose invalid 'release_audit: debug_artifacts ERROR'
+echo 'dummy-sensitive' > invalid
+diagnose invalid 'Native package QA failed'

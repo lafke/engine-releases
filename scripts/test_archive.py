@@ -9,6 +9,49 @@ from archive import unpack
 
 
 class ArchiveTests(unittest.TestCase):
+    def test_crc_mismatch(self):
+        for windows in (False, True):
+            with self.subTest(windows=windows), tempfile.TemporaryDirectory() as tmp:
+                path = Path(tmp) / "archive"
+                if windows:
+                    with zipfile.ZipFile(path, "w") as z:
+                        z.writestr("LICENSE", b"fixture")
+                        z.writestr("lafke-engine.exe", b"program")
+                    path.write_bytes(path.read_bytes().replace(b"fixture", b"changed"))
+                else:
+                    with tarfile.open(path, "w:gz") as t:
+                        for name in ("LICENSE", "lafke-engine"):
+                            member = tarfile.TarInfo(name)
+                            member.size = 2
+                            t.addfile(member, io.BytesIO(b"ok"))
+                    data = bytearray(path.read_bytes())
+                    data[-8] ^= 1
+                    path.write_bytes(data)
+                with self.assertRaises((OSError, tarfile.ReadError, zipfile.BadZipFile)):
+                    unpack(path, Path(tmp), windows)
+
+    def test_links_are_not_members(self):
+        for windows in (False, True):
+            with self.subTest(windows=windows), tempfile.TemporaryDirectory() as tmp:
+                path = Path(tmp) / "archive"
+                if windows:
+                    with zipfile.ZipFile(path, "w") as z:
+                        link = zipfile.ZipInfo("LICENSE")
+                        link.external_attr = 0o120777 << 16
+                        z.writestr(link, b"target")
+                        z.writestr("lafke-engine.exe", b"binary")
+                else:
+                    with tarfile.open(path, "w:gz") as t:
+                        link = tarfile.TarInfo("LICENSE")
+                        link.type = tarfile.SYMTYPE
+                        link.linkname = "target"
+                        t.addfile(link)
+                        binary = tarfile.TarInfo("lafke-engine")
+                        binary.size = 2
+                        t.addfile(binary, io.BytesIO(b"ok"))
+                with self.assertRaises(ValueError):
+                    unpack(path, Path(tmp), windows)
+
     def test_members(self):
         for windows in (True, False):
             binary = "lafke-engine.exe" if windows else "lafke-engine"

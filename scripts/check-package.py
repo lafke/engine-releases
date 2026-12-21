@@ -8,10 +8,23 @@ from pathlib import Path
 import subprocess
 import sys
 
+required = {"format", "debug_artifacts", "credential_material", "source_paths",
+            "masked_literals", "api_surface", "metadata", "features"}
+
+if sys.argv[1] == "--audit-failure":
+    # Never echo a report, exception, or arbitrary key from the runner.
+    try:
+        checks = json.loads(Path(sys.argv[2]).read_bytes())["checks"]
+        for key in sorted(required):
+            state = checks.get(key)
+            if state in ("ERROR", "FAIL", "UNSUPPORTED"):
+                sys.exit(f"release_audit: {key} {state}")
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError):
+        pass
+    sys.exit("Native package QA failed")
+
 if sys.argv[1] == "--audit":
     report = json.loads(Path(sys.argv[2]).read_bytes())
-    required = {"format", "debug_artifacts", "credential_material", "source_paths",
-                "masked_literals", "api_surface", "metadata", "features"}
     checks = report.get("checks", {})
     counts = {"schema_version": 1, "violations": 0, "skipped": 0}
     if (any(type(report.get(k)) is not int or report[k] != v for k, v in counts.items())
