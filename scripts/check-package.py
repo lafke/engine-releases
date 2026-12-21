@@ -9,7 +9,8 @@ import subprocess
 import sys
 
 required = {"format", "debug_artifacts", "credential_material", "source_paths",
-            "masked_literals", "api_surface", "metadata", "features"}
+            "masked_literals", "api_surface", "metadata", "features",
+            "development", "diagnostics", "inputs", "protocol"}
 
 if sys.argv[1] == "--audit-failure":
     # Never echo a report, exception, or arbitrary key from the runner.

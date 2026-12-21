@@ -133,3 +133,7 @@ gh attestation verify engine-manifest.json --repo lafke/engine-releases \
 
 If verification fails, stop and inspect the signer and CLI version. A change to
 a reusable signing workflow requires a new identity review.
+
+Native package QA requires a complete audit of the executable, build inputs,
+diagnostics, development metadata and protocol. Missing or unsupported checks
+block publication. Update the verifier together with the producing engine.
