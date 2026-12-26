@@ -78,7 +78,7 @@ creating a draft and both provenance and SBOM attestations before publication.
 The workflow checks the checksum file digest again before attestation and
 publication. It compares all nine draft assets against the verified files by
 name, upload state and SHA-256 before publishing the same draft by ID. Missing
-GitHub asset digests block publication. Run `python3 scripts/test-assets.py`
+GitHub asset digests block publication. Run `go test scripts/dist*.go`
 to test this comparison offline.
 
 ## Verify a download

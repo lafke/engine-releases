@@ -19,7 +19,7 @@ provenance and publishes the binaries. It carries no engine code. The `lafke` CL
   Triggered by `repository_dispatch` (`engine-release`) from `lafke/engine`, or by
   `workflow_dispatch` with a tag.
 - `scripts/package.sh <goos> <goarch> <version>`: builds one platform from the engine crate with its `scripts/build-release.sh` and writes the archive. The matrix in both workflows names the native runner and Rust target of each platform.
-- `scripts/manifest.sh`: writes `engine-manifest.json` (version, protocol, checksums).
+- `go run scripts/dist.go manifest`: writes `engine-manifest.json` (version, protocol, checksums).
 - `README.md`: what a release contains and how to verify a download.
 
 ## Rules
@@ -34,9 +34,19 @@ provenance and publishes the binaries. It carries no engine code. The `lafke` CL
   never points at an unattested release. Do not reorder that.
 - Release tags are engine versions (`vX.Y.Z`) and must point at the current `main` commit of
   `lafke/engine`. They are independent of the CLI's tags. Never move or reuse a published tag.
-- Scripts are POSIX `sh` unless they already use bash.
 - Code, comments, commit messages, and everything published to GitHub are in English.
 - Every commit message follows Conventional Commits, is all lowercase, and is 30 to 55
   characters long, counting the whole subject line (e.g. `ci(release): attest the sbom before publishing`). A commit has a
   subject line only: no body. Check the length before committing: `printf '%s' "<subject>" | wc -c`
   must print 30 to 55.
+
+## Development scripts
+
+Use Go and prefer its standard library for new development, build, test, evaluation,
+audit and release tools. Keep complex logic in Go. Run gofmt, go vet and go test.
+Use POSIX sh for public installers and bootstrap steps before Go is available.
+Limit Bash to host-specific operations or features POSIX sh cannot provide.
+Keep shell launchers thin. Avoid Python and other languages for development tools.
+Reserve Rust for the engine, reasoning and Rust-specific verification. Product code,
+its tests and runtime-specific probes keep their native language. Document the
+reason and scope of any exception. Keep existing release and security checks intact.

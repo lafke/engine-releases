@@ -178,6 +178,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: stable
+          cache: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: dist-*
@@ -186,13 +190,13 @@ jobs:
       - name: Manifest
         id: manifest
         run: |
-          python3 scripts/check-assets.py dist --intermediate
-          sh scripts/check-native.sh dist "$TAG" "${{ needs.verify.outputs.revision }}" "${{ needs.verify.outputs.cli }}"
+          go run scripts/dist.go assets dist --intermediate
+          go run scripts/dist.go native dist "$TAG" "${{ needs.verify.outputs.revision }}" "${{ needs.verify.outputs.cli }}"
           rm dist/*.native
           mkdir probe
           tar -xzf dist/lafke-engine_linux_amd64.tar.gz -C probe
           protocol=$(probe/lafke-engine version | jq -r .protocol)
-          sh scripts/manifest.sh dist "$TAG" "$protocol"
+          go run scripts/dist.go manifest dist "$TAG" "$protocol"
       - name: Checksums
         id: checksums
         working-directory: dist
@@ -209,7 +213,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           test "${{ steps.checksums.outcome }}" = success
-          python3 scripts/check-assets.py dist --local
+          go run scripts/dist.go assets dist --local
           gh release create "$TAG" dist/* \
             --repo "$GITHUB_REPOSITORY" \
             --target main \
@@ -297,6 +301,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: stable
+          cache: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: release-dist
@@ -312,7 +320,7 @@ jobs:
           echo "${{ needs.draft.outputs.digest }}  dist/checksums.txt" | sha256sum --check
           (cd dist && sha256sum --check checksums.txt)
           endpoint="repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID"
-          gh api "$endpoint" | python3 scripts/check-assets.py dist "$TAG"
+          gh api "$endpoint" | go run scripts/dist.go assets dist "$TAG"
           gh api --method PATCH "$endpoint" -F draft=false --silent
 
   benchmark:

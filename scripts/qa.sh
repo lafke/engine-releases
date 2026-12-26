@@ -29,6 +29,6 @@ sh scripts/verify.sh "$os" "$arch" dev "$work"
 if [ "$os/$arch" = linux/amd64 ] && [ "${3:-}" != --no-sbom ]; then
   unset RULEPACK_PUBLIC_KEY RULEPACK_DECRYPTION_KEY
   sh scripts/sbom.sh "$work/lafke" "$OUT_DIR"
-  sh scripts/manifest.sh "$OUT_DIR" dev 1
+  go run scripts/dist.go manifest "$OUT_DIR" dev 1
   (cd "$OUT_DIR" && jq -er '.archives | to_entries[] | "\(.value)  \(.key)"' engine-manifest.json | sha256sum --check)
 fi
