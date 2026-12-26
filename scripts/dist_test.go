@@ -80,3 +80,51 @@ func TestIntermediate(t *testing.T) {
 		t.Fatal("extra native")
 	}
 }
+
+func TestReceipt(t *testing.T) {
+	dir := t.TempDir()
+	info, binary, archive := filepath.Join(dir, "info.json"), filepath.Join(dir, "engine"), filepath.Join(dir, "sample.zip")
+	write := func(p, s string) {
+		t.Helper()
+		if err := os.WriteFile(p, []byte(s), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(binary, "engine")
+	write(archive, "archive")
+	hash, err := digest(binary)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fields := map[string]any{"version": "dev", "protocol": 1, "sha256": hash, "build": map[string]string{"revision": "engine-sha"}}
+	check := func() error {
+		b, err := json.Marshal(fields)
+		if err != nil {
+			t.Fatal(err)
+		}
+		write(info, string(b))
+		return run([]string{"receipt", info, binary, archive, "dev", "engine-sha", "cli-sha"})
+	}
+	for k, v := range map[string]any{"version": "other", "protocol": true, "sha256": "other", "build": map[string]string{"revision": "other"}} {
+		old := fields[k]
+		fields[k] = v
+		if check() == nil {
+			t.Fatalf("accepted wrong %s", k)
+		}
+		fields[k] = old
+	}
+	if _, err := os.Stat(archive + ".native"); !os.IsNotExist(err) {
+		t.Fatal("unexpected receipt")
+	}
+	if err := check(); err != nil {
+		t.Fatal(err)
+	}
+	sum, err := digest(archive)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(archive + ".native")
+	if err != nil || string(b) != "dev engine-sha cli-sha "+sum+"  sample.zip\n" {
+		t.Fatal("receipt mismatch")
+	}
+}

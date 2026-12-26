@@ -90,6 +90,47 @@ func assets(dir, tag string, input io.Reader) error {
 	}
 	return nil
 }
+func record(version, engine, cli, sum, name string) string {
+	return fmt.Sprintf("%s %s %s %s  %s\n", version, engine, cli, sum, name)
+}
+
+func receipt(info, binary, archive, version, engine, cli string) error {
+	b, err := os.ReadFile(info)
+	if err != nil {
+		return err
+	}
+	var fields map[string]any
+	if json.Unmarshal(b, &fields) != nil {
+		return mismatch
+	}
+	hash, err := digest(binary)
+	if err != nil {
+		return err
+	}
+	if fields["version"] != version || fields["protocol"] != float64(1) || fields["sha256"] != hash {
+		return errors.New("CLI selected the wrong engine")
+	}
+	build, _ := fields["build"].(map[string]any)
+	if build["revision"] != engine || engine == "" || cli == "" {
+		return errors.New("CLI reported a different engine revision")
+	}
+	sum, err := digest(archive)
+	if err != nil {
+		return err
+	}
+	line := record(version, engine, cli, sum, filepath.Base(archive))
+	for _, r := range line {
+		if r > 127 {
+			return mismatch
+		}
+	}
+	if err := os.WriteFile(archive+".native", []byte(line), 0644); err != nil {
+		return err
+	}
+	fmt.Println("CLI verified protocol 1 and binary SHA-256")
+	return nil
+}
+
 func native(dir, tag, engine, cli string) error {
 	for _, name := range archives() {
 		path := filepath.Join(dir, name)
@@ -98,7 +139,7 @@ func native(dir, tag, engine, cli string) error {
 			return e
 		}
 		b, e := os.ReadFile(path + ".native")
-		if e != nil || string(b) != fmt.Sprintf("%s %s %s %s  %s\n", tag, engine, cli, sum, name) {
+		if e != nil || string(b) != record(tag, engine, cli, sum, name) {
 			return mismatch
 		}
 	}
@@ -141,6 +182,8 @@ func manifest(dir, tag, protocol string) error {
 }
 func run(a []string) error {
 	switch {
+	case len(a) == 7 && a[0] == "receipt":
+		return receipt(a[1], a[2], a[3], a[4], a[5], a[6])
 	case len(a) == 3 && a[0] == "assets":
 		return assets(a[1], a[2], os.Stdin)
 	case len(a) == 5 && a[0] == "native":
@@ -148,7 +191,7 @@ func run(a []string) error {
 	case len(a) == 4 && a[0] == "manifest":
 		return manifest(a[1], a[2], a[3])
 	}
-	return errors.New("usage: dist assets|native|manifest directory arguments...")
+	return errors.New("usage: dist assets|native|receipt|manifest directory arguments...")
 }
 func main() {
 	if e := run(os.Args[1:]); e != nil {

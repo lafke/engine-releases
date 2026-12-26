@@ -144,3 +144,8 @@ interoperability tests construct independent tarfile and zipfile fixtures,
 including damaged trailers, duplicates and links. The POSIX packaging entry
 point passes host-specific build settings to Cargo and clears release keys
 before the archive tool runs.
+
+After the native CLI probe, `go run scripts/dist.go receipt` checks the selected
+version, protocol, binary digest and engine revision. It records both checkout
+revisions and the archive digest. Run `go test scripts/dist*.go` to check these
+fields and the draft asset checks.

@@ -32,29 +32,6 @@ unset RULEPACK_PUBLIC_KEY RULEPACK_DECRYPTION_KEY
 (cd cli && go build -o "$work/lafke$ext" ./cmd/lafke)
 if command -v cygpath >/dev/null 2>&1; then binary=$(cygpath -m "$binary"); fi
 LAFKE_ENGINE="$binary" "$work/lafke$ext" engine info --format json > "$work/info.json"
-python3 - "$work" "$binary" "$archive" "$version" <<'PYTHON'
-import hashlib
-import json
-from pathlib import Path
-import sys
-import subprocess
-
-info = json.loads((Path(sys.argv[1]) / "info.json").read_bytes())
-digest = hashlib.sha256(Path(sys.argv[2]).read_bytes()).hexdigest()
-if info["version"] != sys.argv[4] or info["protocol"] != 1 or info["sha256"] != digest:
-    sys.exit("CLI selected the wrong engine")
-print("CLI verified protocol 1 and binary SHA-256")
-archive = Path(sys.argv[3])
-checksum = hashlib.sha256(archive.read_bytes()).hexdigest()
-
-
-def head(repo):
-    return subprocess.check_output(["git", "-C", repo, "rev-parse", "HEAD"], text=True).strip()
-
-
-revision = head("engine")
-if info["build"]["revision"] != revision:
-    sys.exit("CLI reported a different engine revision")
-record = f"{sys.argv[4]} {revision} {head('cli')} {checksum}  {archive.name}\n"
-Path(str(archive) + ".native").write_bytes(record.encode("ascii"))
-PYTHON
+engine_rev=$(git -C engine rev-parse HEAD)
+cli_rev=$(git -C cli rev-parse HEAD)
+go run scripts/dist.go receipt "$work/info.json" "$binary" "$archive" "$version" "$engine_rev" "$cli_rev"
