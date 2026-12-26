@@ -37,38 +37,39 @@ case "$1" in
 esac
 PROBE
 chmod +x "$work/lafke-engine"
-checker="$PWD/scripts/check-package.py"
+checker="$work/check"
+go build -o "$checker" scripts/check.go
 cd "$work"
 export RULEPACK_DECRYPTION_KEY PROTOCOL=1 FINDINGS='[]'
 RULEPACK_DECRYPTION_KEY=$(openssl rand -base64 32)
-reject python3 "$checker" . linux amd64 v1.2.3
+reject "$checker" package . linux amd64 v1.2.3
 rm -r fixture
 export FINDINGS='[{"id":"sast:py/command-injection","location":{"file":"sample.py","line":2}}]'
-reject env PROTOCOL=2 python3 "$checker" . linux amd64 v1.2.3
-reject python3 "$checker" . linux amd64 v1.2.4
-python3 "$checker" . linux amd64 v1.2.3
-reject python3 "$checker" --audit absent linux amd64
+reject env PROTOCOL=2 "$checker" package . linux amd64 v1.2.3
+reject "$checker" package . linux amd64 v1.2.4
+"$checker" package . linux amd64 v1.2.3
+reject "$checker" audit absent linux amd64
 echo '{}' > report
-reject python3 "$checker" --audit report linux amd64
+reject "$checker" audit report linux amd64
 echo '{"status":"PASS","checks":{},"target":"linux/amd64"}' > report
-reject python3 "$checker" --audit report linux amd64
+reject "$checker" audit report linux amd64
 cat > report <<'JSON'
 {"schema_version":1,"status":"PASS","target":"linux/amd64","skipped":0,"violations":0,"checks":{"format":"PASS","debug_artifacts":"PASS","credential_material":"PASS","source_paths":"PASS","masked_literals":"PASS","api_surface":"PASS","metadata":"PASS","features":"PASS","development":"PASS","diagnostics":"PASS","inputs":"PASS","protocol":"PASS"}}
 JSON
-python3 "$checker" --audit report linux amd64
+"$checker" audit report linux amd64
 sed 's/,"protocol":"PASS"//' report > invalid
-reject python3 "$checker" --audit invalid linux amd64
-reject python3 "$checker" --audit report linux arm64
+reject "$checker" audit invalid linux amd64
+reject "$checker" audit report linux arm64
 for state in SKIPPED ERROR FAIL UNSUPPORTED; do
   sed "s/\"features\":\"PASS\"/\"features\":\"$state\"/" report > invalid
-  reject python3 "$checker" --audit invalid linux amd64
+  reject "$checker" audit invalid linux amd64
 done
 sed 's/"skipped":0/"skipped":false/' report > invalid
-reject python3 "$checker" --audit invalid linux amd64
+reject "$checker" audit invalid linux amd64
 
 # A failed build may expose only known audit names and states.
 diagnose() {
-  if python3 "$checker" --audit-failure "$1" >diagnostic 2>&1; then exit 1; fi
+  if "$checker" audit-failure "$1" >diagnostic 2>&1; then exit 1; fi
   test "$(cat diagnostic)" = "$2"
 }
 diagnose absent 'Native package QA failed'

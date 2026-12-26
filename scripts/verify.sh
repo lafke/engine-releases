@@ -22,11 +22,11 @@ env -u RULEPACK_PUBLIC_KEY -u RULEPACK_DECRYPTION_KEY go run scripts/archive.go 
 cmp engine/LICENSE "$work/LICENSE"
 binary="$work/lafke-engine$ext"
 sh scripts/check-runner.sh "$os" "$arch"
-export PYTHONUTF8=1
+env -u RULEPACK_PUBLIC_KEY -u RULEPACK_DECRYPTION_KEY go build -o "$work/check$ext" scripts/check.go
 audit=${QA_AUDIT:-"$work/audit.json"}
 bash engine/scripts/verify-release.sh "$binary" "$version" "$os/$arch" > "$audit"
-python3 scripts/check-package.py --audit "$audit" "$os" "$arch"
-python3 scripts/check-package.py "$work" "$os" "$arch" "$version"
+"$work/check$ext" audit "$audit" "$os" "$arch"
+"$work/check$ext" package "$work" "$os" "$arch" "$version"
 
 unset RULEPACK_PUBLIC_KEY RULEPACK_DECRYPTION_KEY
 (cd cli && go build -o "$work/lafke$ext" ./cmd/lafke)

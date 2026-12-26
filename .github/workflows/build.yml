@@ -30,7 +30,7 @@ jobs:
       - run: sh scripts/test-native.sh
       - run: go test scripts/dist*.go
       - run: go vet scripts/archive*.go && go test scripts/archive*.go
-      - run: python3 -B scripts/test_archive.py
+      - run: go vet scripts/check*.go && go test scripts/check*.go
       - id: main
         env:
           GH_TOKEN: ${{ secrets.ENGINE_ACCESS_TOKEN }}
@@ -90,6 +90,6 @@ jobs:
           export QA_AUDIT="$RUNNER_TEMP/qa-audit.json"
           trap 'rm -f "$RUNNER_TEMP/qa.log" "$QA_AUDIT"' EXIT
           sh scripts/qa.sh ${{ matrix.goos }} ${{ matrix.goarch }} >"$RUNNER_TEMP/qa.log" 2>&1 || {
-            python3 scripts/check-package.py --audit-failure "$QA_AUDIT"
+            go run scripts/check.go audit-failure "$QA_AUDIT"
             exit 1
           }

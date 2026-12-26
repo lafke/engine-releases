@@ -114,8 +114,9 @@ For bugs or questions about analysis results, open an issue in the
 
 Native verification checks the complete archive member list before extraction.
 Only a regular executable and LICENSE are accepted. A missing or incomplete
-Engine audit report blocks the native receipt. Run `python3 -B scripts/test_archive.py`
-and `sh scripts/test-native.sh` to exercise rejection paths locally.
+Engine audit report blocks the native receipt. Run `go test scripts/archive*.go`,
+`go test scripts/check*.go` and `sh scripts/test-native.sh` to exercise rejection
+paths locally.
 
 Build archives and native receipts travel together. The SPDX inventory travels
 separately. The draft job removes receipts and checks all nine names before
@@ -139,11 +140,11 @@ diagnostics, development metadata and protocol. Missing or unsupported checks
 block publication. Update the verifier together with the producing engine.
 
 The archive and distribution tools use Go 1.26 or newer. Run
-`go test scripts/archive*.go` for native archive round trips. The Python
-interoperability tests construct independent tarfile and zipfile fixtures,
-including damaged trailers, duplicates and links. The POSIX packaging entry
-point passes host-specific build settings to Cargo and clears release keys
-before the archive tool runs.
+`go test scripts/archive*.go` for native archive round trips. The tests also
+reject damaged trailers, duplicates and links, and read archives made by the
+system `tar` on Linux. The POSIX packaging entry point passes host-specific
+build settings to Cargo and clears release keys before the archive tool runs.
+`scripts/check.go` checks the audit report, the packaged binary and the SBOM.
 
 After the native CLI probe, `go run scripts/dist.go receipt` checks the selected
 version, protocol, binary digest and engine revision. It records both checkout

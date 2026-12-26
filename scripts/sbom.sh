@@ -8,4 +8,4 @@ export SOURCE_DATE_EPOCH
 mkdir -p "$out"
 "$cli" lock engine --offline --no-fail
 "$cli" sbom export engine --spec spdx --offline > "$out/lafke-engine.spdx.json"
-python3 scripts/check-sbom.py "$out/lafke-engine.spdx.json"
+go run scripts/check.go sbom "$out/lafke-engine.spdx.json"
