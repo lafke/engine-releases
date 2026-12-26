@@ -29,6 +29,7 @@ jobs:
           cache: false
       - run: sh scripts/test-native.sh
       - run: go test scripts/dist*.go
+      - run: go vet scripts/archive*.go && go test scripts/archive*.go
       - run: python3 -B scripts/test_archive.py
       - id: main
         env:

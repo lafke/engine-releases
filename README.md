@@ -137,3 +137,10 @@ a reusable signing workflow requires a new identity review.
 Native package QA requires a complete audit of the executable, build inputs,
 diagnostics, development metadata and protocol. Missing or unsupported checks
 block publication. Update the verifier together with the producing engine.
+
+The archive and distribution tools use Go 1.26 or newer. Run
+`go test scripts/archive*.go` for native archive round trips. The Python
+interoperability tests construct independent tarfile and zipfile fixtures,
+including damaged trailers, duplicates and links. The POSIX packaging entry
+point passes host-specific build settings to Cargo and clears release keys
+before the archive tool runs.

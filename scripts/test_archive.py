@@ -5,7 +5,27 @@ import unittest
 import zipfile
 from pathlib import Path
 
-from archive import unpack
+import subprocess
+
+
+def setUpModule():
+    global scratch, verifier
+    scratch = tempfile.TemporaryDirectory()
+    verifier = str(Path(scratch.name) / "archive")
+    subprocess.run(["go", "build", "-o", verifier, "scripts/archive.go"], check=True)
+
+
+def tearDownModule():
+    scratch.cleanup()
+
+
+def unpack(path, work, windows):
+    platform = "windows" if windows else "linux"
+    result = subprocess.run([verifier, "unpack", path, work, platform], capture_output=True)
+    if result.returncode:
+        if result.stderr.strip() != b"archive_contents: FAIL":
+            raise AssertionError("unexpected verifier error")
+        raise ValueError("archive_contents")
 
 
 class ArchiveTests(unittest.TestCase):
@@ -27,7 +47,7 @@ class ArchiveTests(unittest.TestCase):
                     data = bytearray(path.read_bytes())
                     data[-8] ^= 1
                     path.write_bytes(data)
-                with self.assertRaises((OSError, tarfile.ReadError, zipfile.BadZipFile)):
+                with self.assertRaises(ValueError):
                     unpack(path, Path(tmp), windows)
 
     def test_links_are_not_members(self):
@@ -86,7 +106,7 @@ class ArchiveTests(unittest.TestCase):
                     member.size = 2
                     archive.addfile(member, io.BytesIO(b"ok"))
             path.write_bytes(path.read_bytes()[:-4])
-            with self.assertRaises((EOFError, OSError, tarfile.ReadError)):
+            with self.assertRaises(ValueError):
                 unpack(path, Path(tmp), False)
 
     def test_corruption(self):
@@ -95,7 +115,7 @@ class ArchiveTests(unittest.TestCase):
             for data in (b"", b"broken"):
                 path.write_bytes(data)
                 for windows in (True, False):
-                    with self.assertRaises((tarfile.ReadError, zipfile.BadZipFile)):
+                    with self.assertRaises(ValueError):
                         unpack(path, Path(tmp), windows)
 
 

@@ -18,7 +18,7 @@ if [ "$os" = windows ]; then
 else
   archive="$OUT_DIR/$name.tar.gz"
 fi
-python3 scripts/archive.py "$archive" "$work" "$os"
+env -u RULEPACK_PUBLIC_KEY -u RULEPACK_DECRYPTION_KEY go run scripts/archive.go unpack "$archive" "$work" "$os"
 cmp engine/LICENSE "$work/LICENSE"
 binary="$work/lafke-engine$ext"
 sh scripts/check-runner.sh "$os" "$arch"

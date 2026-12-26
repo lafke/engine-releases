@@ -26,17 +26,9 @@ export GOOS="$goos" GOARCH="$goarch"
 (cd "$ENGINE_DIR" && VERSION="$version" OUTPUT="$stage/lafke-engine${ext}" bash scripts/build-release.sh)
 
 cp "$ENGINE_DIR/LICENSE" "$stage/LICENSE"
-
-name="lafke-engine_${goos}_${goarch}"
-if [ "$goos" = windows ]; then
-  # The Windows runner has 7-Zip, not zip.
-  if command -v zip >/dev/null 2>&1; then
-    (cd "$stage" && zip -q "$OUT_DIR/${name}.zip" lafke-engine.exe LICENSE)
-  else
-    (cd "$stage" && 7z a -tzip -bso0 "$(cygpath -w "$OUT_DIR/${name}.zip")" lafke-engine.exe LICENSE)
-  fi
-  echo "$OUT_DIR/${name}.zip"
-else
-  tar -C "$stage" -czf "$OUT_DIR/${name}.tar.gz" lafke-engine LICENSE
-  echo "$OUT_DIR/${name}.tar.gz"
-fi
+unset RULEPACK_PUBLIC_KEY RULEPACK_DECRYPTION_KEY GOOS GOARCH
+suffix=tar.gz
+if [ "$goos" = windows ]; then suffix=zip; fi
+archive="$OUT_DIR/lafke-engine_${goos}_${goarch}.$suffix"
+go run scripts/archive.go pack "$archive" "$stage" "$goos"
+echo "$archive"
