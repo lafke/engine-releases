@@ -150,3 +150,11 @@ After the native CLI probe, `go run scripts/dist.go receipt` checks the selected
 version, protocol, binary digest and engine revision. It records both checkout
 revisions and the archive digest. Run `go test scripts/dist*.go` to check these
 fields and the draft asset checks.
+
+## Rulepack compatibility
+
+The native QA job generates a disposable mldsa87-p384 key pair and tests the
+packaged executable with a valid format 3 pack. It changes each signature
+component independently and requires both altered packs to fail. Release
+packaging requires a hybrid public key. Existing format 2 packs need a
+matching legacy engine. GitHub provenance still covers the distributed assets.

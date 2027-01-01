@@ -11,6 +11,9 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/mldsa"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
@@ -217,22 +220,25 @@ func rulepack(work, binary string) error {
 	}
 	text, _ := envelope["signature"].(string)
 	signature, err := base64.StdEncoding.DecodeString(text)
-	if err != nil || len(signature) == 0 {
+	if err != nil || len(signature) <= 4627 || len(signature) > 4731 || envelope["algorithm"] != "mldsa87-p384" || envelope["format"] != json.Number("3") {
 		return errors.New("invalid signature")
 	}
-	signature[0] ^= 1
-	envelope["signature"] = base64.StdEncoding.EncodeToString(signature)
-	tampered, err := json.Marshal(envelope)
-	if err != nil {
-		return err
-	}
-	invalid := filepath.Join(work, "invalid")
-	if err := os.WriteFile(invalid, tampered, 0600); err != nil {
-		return err
-	}
-	_, diagnostics, err := scan(invalid)
-	if err == nil || !bytes.Contains(diagnostics, []byte("signature verification failed")) {
-		return errors.New("Expected signature rejection")
+	for _, offset := range []int{0, len(signature) - 1} {
+		signature[offset] ^= 1
+		envelope["signature"] = base64.StdEncoding.EncodeToString(signature)
+		tampered, err := json.Marshal(envelope)
+		if err != nil {
+			return err
+		}
+		invalid := filepath.Join(work, "invalid")
+		if err := os.WriteFile(invalid, tampered, 0600); err != nil {
+			return err
+		}
+		_, diagnostics, err := scan(invalid)
+		if err == nil || !bytes.Contains(diagnostics, []byte("signature verification failed")) {
+			return errors.New("Expected signature rejection")
+		}
+		signature[offset] ^= 1
 	}
 	return nil
 }
@@ -269,10 +275,10 @@ func checkPackage(work, platform, arch, tag string) error {
 		}
 		private = bytes.TrimSpace(private)
 		seed, err := base64.StdEncoding.DecodeString(string(private))
-		if err != nil || len(seed) < 32 {
+		if err != nil || len(seed) != 80 {
 			return errors.New("invalid signing key")
 		}
-		if bytes.Contains(data, private) || bytes.Contains(data, seed[:32]) {
+		if bytes.Contains(data, private) || bytes.Contains(data, seed[:32]) || bytes.Contains(data, seed[32:]) {
 			return errors.New("Signing key in binary")
 		}
 	}
@@ -446,8 +452,28 @@ func checkSBOM(lockPath, path string) (int, error) {
 	return len(document.Packages), nil
 }
 
+// A release must never select the legacy verifier through a stale secret.
+func hybridPin(encoded string) error {
+	raw, err := base64.StdEncoding.Strict().DecodeString(encoded)
+	params := mldsa.MLDSA87()
+	invalid := errors.New("release requires a valid mldsa87-p384 pin")
+	n := params.PublicKeySize()
+	if err != nil || len(raw) != n+97 {
+		return invalid
+	}
+	if _, err = mldsa.NewPublicKey(params, raw[:n]); err != nil {
+		return invalid
+	}
+	if _, err = ecdsa.ParseUncompressedPublicKey(elliptic.P384(), raw[n:]); err != nil {
+		return invalid
+	}
+	return nil
+}
+
 func dispatch(args []string) error {
 	switch {
+	case len(args) == 1 && args[0] == "pin":
+		return hybridPin(os.Getenv("RULEPACK_PUBLIC_KEY"))
 	case len(args) == 5 && args[0] == "package":
 		return checkPackage(args[1], args[2], args[3], args[4])
 	case len(args) == 4 && args[0] == "audit":
@@ -461,7 +487,7 @@ func dispatch(args []string) error {
 		}
 		return err
 	}
-	return errors.New("usage: check package|audit|audit-failure|sbom ARGS")
+	return errors.New("usage: check pin|package|audit|audit-failure|sbom ARGS")
 }
 
 func main() {

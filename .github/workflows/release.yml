@@ -108,6 +108,7 @@ jobs:
           RULEPACK_DECRYPTION_KEY: ${{ secrets.RULEPACK_DECRYPTION_KEY }}
         run: |
           test "${{ steps.qa.outcome }}" = success
+          env -u RULEPACK_DECRYPTION_KEY go run scripts/check.go pin
           trap 'rm -f "$RUNNER_TEMP/package.log"' EXIT
           sh scripts/package.sh ${{ matrix.goos }} ${{ matrix.goarch }} "$TAG" >"$RUNNER_TEMP/package.log" 2>&1 || {
             echo "package_build failed" >&2

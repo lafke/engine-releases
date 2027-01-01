@@ -1,6 +1,11 @@
 package main
 
 import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/mldsa"
+	"crypto/rand"
+	"encoding/base64"
 	"os"
 	"path/filepath"
 	"strings"
@@ -83,6 +88,31 @@ func TestMetadata(t *testing.T) {
 		{`"dirty":false`, `"dirty":0`}, {`"research":false`, `"research":true`}, {`"arch":"aarch64"`, `"arch":"x86_64"`}} {
 		if metadata([]byte(replace(t, good, edit)), "v1", "darwin", "arm64", "r") == nil {
 			t.Error("accepted", edit)
+		}
+	}
+}
+
+func TestHybridPin(t *testing.T) {
+	ml, err := mldsa.GenerateKey(mldsa.MLDSA87())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ec, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	point, err := ec.PublicKey.Bytes()
+	if err != nil {
+		t.Fatal(err)
+	}
+	pin := append(ml.PublicKey().Bytes(), point...)
+	if err := hybridPin(base64.StdEncoding.EncodeToString(pin)); err != nil {
+		t.Fatal(err)
+	}
+	pin[len(pin)-97] = 0
+	for _, bad := range [][]byte{nil, pin[:32], pin[:2592], pin} {
+		if hybridPin(base64.StdEncoding.EncodeToString(bad)) == nil {
+			t.Fatal("accepted invalid pin")
 		}
 	}
 }
