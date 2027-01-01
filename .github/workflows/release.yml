@@ -115,6 +115,7 @@ jobs:
             exit 1
           }
           sh scripts/verify.sh ${{ matrix.goos }} ${{ matrix.goarch }} "$TAG" >>"$RUNNER_TEMP/package.log" 2>&1 || {
+            grep '^rulepack_canary: ' "$RUNNER_TEMP/package.log" >&2 || true
             echo "package_verification failed" >&2
             exit 1
           }

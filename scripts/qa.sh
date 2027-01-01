@@ -25,6 +25,29 @@ sh scripts/package.sh "$os" "$arch" dev
 
 sh scripts/verify.sh "$os" "$arch" dev "$work"
 
+# Run the release canary gate on this binary. A pack sealed with another signing
+# or encryption key must stop it.
+unset RULEPACK_PUBLIC_KEY RULEPACK_DECRYPTION_KEY
+"$tool" rulepack generate -private "$work/other-private" -public "$work/other-public" -encryption "$work/other-key"
+cat > "$work/canary.json" <<'JSON'
+{"schema":1,"id":"release-canary","version":"1.0.0","expires_at":"2100-01-01T00:00:00Z",
+ "rules":{"lafke/release-canary":{"title":"Release canary"}}}
+JSON
+seal() {
+  "$tool" rulepack seal -input "$work/canary.json" -output "$work/$1" -private "$work/$2" -encryption "$work/$3"
+}
+canary() { "$work/check$ext" canary "$work/lafke-engine$ext" "$work/$1"; }
+refused() {
+  if canary "$1" 2>"$work/reason"; then echo "accepted $1 pack" >&2; exit 1; fi
+  grep -qx "rulepack_canary: $2" "$work/reason"
+}
+seal canary private key
+seal wrong-signer other-private key
+seal wrong-key private other-key
+canary canary
+refused wrong-signer "signature verification failed"
+refused wrong-key "decryption failed"
+
 # Release generates its SBOM in a dedicated checkout. Keep this tree clean.
 if [ "$os/$arch" = linux/amd64 ] && [ "${3:-}" != --no-sbom ]; then
   unset RULEPACK_PUBLIC_KEY RULEPACK_DECRYPTION_KEY

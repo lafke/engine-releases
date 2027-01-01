@@ -33,6 +33,14 @@ case "$1" in
   version)
     printf '{"version":"v1.2.3","protocol":%s,"build":{"revision":"%s","dirty":false,"profile":"release","release_rulepacks":true,"research":false,"rulepack_tool":false,"os":"linux","arch":"x86_64"}}\n' "$PROTOCOL" "$(git -C engine rev-parse HEAD)" ;;
   analyze) cat >/dev/null; echo "$FINDINGS" ;;
+  secrets)
+    cat >/dev/null
+    if [ -n "${REFUSE:-}" ]; then echo "$REFUSE" >&2; exit 1; fi
+    if [ -z "${IGNORE_PACK:-}" ] && ! cmp -s "$LAFKE_RULEPACK" canary/release.rulepack; then
+      echo 'signature verification failed' >&2
+      exit 1
+    fi
+    echo '[[{"title":"Private key"}]]' ;;
   *) exit 1 ;;
 esac
 PROBE
@@ -47,7 +55,28 @@ rm -r fixture
 export FINDINGS='[{"id":"sast:py/command-injection","location":{"file":"sample.py","line":2}}]'
 reject env PROTOCOL=2 "$checker" package . linux amd64 v1.2.3
 reject "$checker" package . linux amd64 v1.2.4
+# A release version must open the canary, and say why when it cannot.
+rm -rf fixture
+if "$checker" package . linux amd64 v1.2.3 >/dev/null 2>why; then exit 1; fi
+grep -qx 'rulepack_canary: missing or unreadable pack' why
+mkdir canary
+printf '{"format":3,"algorithm":"mldsa87-p521","signature":"%s"}' \
+  "$(head -c 4700 /dev/zero | base64 | tr -d '\n')" > canary/release.rulepack
+rm -rf fixture
 "$checker" package . linux amd64 v1.2.3
+for reason in 'signature verification failed' 'decryption failed' expired; do
+  rm -rf fixture
+  if REFUSE=$reason "$checker" package . linux amd64 v1.2.3 >/dev/null 2>why; then exit 1; fi
+  grep -qx "rulepack_canary: $reason" why
+done
+rm -rf fixture
+if IGNORE_PACK=1 "$checker" package . linux amd64 v1.2.3 >/dev/null 2>why; then exit 1; fi
+grep -qx 'rulepack_canary: altered signature was not rejected' why
+sed 's/"format":3/"format":2/' canary/release.rulepack > legacy
+mv legacy canary/release.rulepack
+rm -rf fixture
+if "$checker" package . linux amd64 v1.2.3 >/dev/null 2>why; then exit 1; fi
+grep -qx 'rulepack_canary: not a signed mldsa87-p521 format 3 pack' why
 reject "$checker" audit absent linux amd64
 echo '{}' > report
 reject "$checker" audit report linux amd64

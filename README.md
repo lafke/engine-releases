@@ -158,3 +158,15 @@ packaged executable with a valid format 3 pack. It changes each signature
 component independently and requires both altered packs to fail. Release
 packaging requires a hybrid public key. Existing format 2 packs need a
 matching legacy engine. GitHub provenance still covers the distributed assets.
+
+Release also opens `canary/release.rulepack` with every release candidate,
+built with the release keys. The pack is sealed offline with the release signer
+and AES key, so CI holds no private key. The candidate must verify and decrypt
+it and reject either altered signature component. Otherwise the package job
+prints a `rulepack_canary:` reason and no draft is created. Build seals
+disposable canaries and requires a wrong signer and a wrong AES key to fail on
+each of the six native runners.
+
+The canary must be sealed again when either key changes. Its only rule matches
+no finding. The repository does not include a canary until the release key
+holder commits one, and Release fails until then.

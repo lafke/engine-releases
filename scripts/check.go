@@ -2,6 +2,7 @@
 // printing key material or private source paths.
 //
 //	check package WORK OS ARCH TAG
+//	check canary BINARY PACK
 //	check audit REPORT OS ARCH
 //	check audit-failure REPORT
 //	check sbom SPDX
@@ -197,50 +198,75 @@ func expectedFinding(data []byte) error {
 	return errors.New("Missing expected SAST finding")
 }
 
-// rulepack proves that a signed pack applies and a tampered one is rejected.
-func rulepack(work, binary string) error {
-	marker := base64.StdEncoding.EncodeToString([]byte("-----BEGIN PRIVATE KEY-----"))
-	request := `{"files":[{"name":"sample.pem","content":"` + marker + `"}]}`
-	scan := func(pack string) ([]byte, []byte, error) {
-		return run(0, request, pack, binary, "secrets")
+// releaseCanary is sealed offline with the release signing and encryption keys.
+// It is public and overrides no real rule, so CI needs no private key.
+const releaseCanary = "canary/release.rulepack"
+
+type finding struct{ Title string }
+
+// rejection names why the binary refused a pack without echoing its output.
+func rejection(diagnostics []byte) error {
+	for _, reason := range []string{"signature verification failed", "decryption failed", "expired", "not valid yet"} {
+		if bytes.Contains(diagnostics, []byte(reason)) {
+			return errors.New("rulepack_canary: " + reason)
+		}
 	}
-	valid := filepath.Join(work, "valid")
-	out, _, err := scan(valid)
+	return errors.New("rulepack_canary: pack rejected")
+}
+
+// rulepack proves that the binary verifies and decrypts a pack with its pinned
+// keys, and rejects it once either signature component changes. It returns the
+// findings scanned with the pack applied.
+func rulepack(binary, pack string) ([]finding, error) {
+	pack, err := realPath(pack)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	var results [][]struct{ Title string }
-	if err := json.Unmarshal(out, &results); err != nil || len(results) == 0 || len(results[0]) == 0 ||
-		results[0][0].Title != "QA override" {
-		return errors.New("Signed rule was not applied")
-	}
-	envelope, err := object(valid)
+	envelope, err := object(pack)
 	if err != nil {
-		return err
+		return nil, errors.New("rulepack_canary: missing or unreadable pack")
 	}
 	text, _ := envelope["signature"].(string)
 	signature, err := base64.StdEncoding.DecodeString(text)
 	if err != nil || len(signature) <= 4627 || len(signature) > 4766 || envelope["algorithm"] != "mldsa87-p521" || envelope["format"] != json.Number("3") {
-		return errors.New("invalid signature")
+		return nil, errors.New("rulepack_canary: not a signed mldsa87-p521 format 3 pack")
 	}
+	marker := base64.StdEncoding.EncodeToString([]byte("-----BEGIN PRIVATE KEY-----"))
+	request := `{"files":[{"name":"sample.pem","content":"` + marker + `"}]}`
+	scan := func(pack string) ([]byte, []byte, error) {
+		return run(90*time.Second, request, pack, binary, "secrets")
+	}
+	out, diagnostics, err := scan(pack)
+	if err != nil {
+		return nil, rejection(diagnostics)
+	}
+	var results [][]finding
+	if err := json.Unmarshal(out, &results); err != nil || len(results) != 1 || len(results[0]) == 0 {
+		return nil, errors.New("rulepack_canary: unexpected scan result")
+	}
+	work, err := os.MkdirTemp("", "rulepack")
+	if err != nil {
+		return nil, err
+	}
+	defer os.RemoveAll(work)
 	for _, offset := range []int{0, len(signature) - 1} {
 		signature[offset] ^= 1
 		envelope["signature"] = base64.StdEncoding.EncodeToString(signature)
 		tampered, err := json.Marshal(envelope)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		invalid := filepath.Join(work, "invalid")
 		if err := os.WriteFile(invalid, tampered, 0600); err != nil {
-			return err
+			return nil, err
 		}
 		_, diagnostics, err := scan(invalid)
 		if err == nil || !bytes.Contains(diagnostics, []byte("signature verification failed")) {
-			return errors.New("Expected signature rejection")
+			return nil, errors.New("rulepack_canary: altered signature was not rejected")
 		}
 		signature[offset] ^= 1
 	}
-	return nil
+	return results[0], nil
 }
 
 // checkPackage inspects the unpacked binary in work.
@@ -330,10 +356,19 @@ func checkPackage(work, platform, arch, tag string) error {
 	if err := expectedFinding(findings); err != nil {
 		return err
 	}
+	// Only a dev build may choose its pack. Every other version must open the canary.
 	if tag != "dev" {
-		return nil
+		_, err := rulepack(binary, releaseCanary)
+		return err
 	}
-	return rulepack(work, binary)
+	applied, err := rulepack(binary, filepath.Join(work, "valid"))
+	if err != nil {
+		return err
+	}
+	if applied[0].Title != "QA override" {
+		return errors.New("Signed rule was not applied")
+	}
+	return nil
 }
 
 type locked struct{ name, version, source, checksum string }
@@ -476,6 +511,9 @@ func dispatch(args []string) error {
 		return hybridPin(os.Getenv("RULEPACK_PUBLIC_KEY"))
 	case len(args) == 5 && args[0] == "package":
 		return checkPackage(args[1], args[2], args[3], args[4])
+	case len(args) == 3 && args[0] == "canary":
+		_, err := rulepack(args[1], args[2])
+		return err
 	case len(args) == 4 && args[0] == "audit":
 		return auditPassed(args[1], args[2]+"/"+args[3])
 	case len(args) == 2 && args[0] == "audit-failure":
@@ -487,7 +525,7 @@ func dispatch(args []string) error {
 		}
 		return err
 	}
-	return errors.New("usage: check pin|package|audit|audit-failure|sbom ARGS")
+	return errors.New("usage: check pin|package|canary|audit|audit-failure|sbom ARGS")
 }
 
 func main() {

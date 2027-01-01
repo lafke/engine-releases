@@ -20,6 +20,8 @@ provenance and publishes the binaries. It carries no engine code. The `lafke` CL
   `workflow_dispatch` with a tag.
 - `scripts/package.sh <goos> <goarch> <version>`: builds one platform from the engine crate with its `scripts/build-release.sh` and writes the archive. The matrix in both workflows names the native runner and Rust target of each platform.
 - `go run scripts/dist.go manifest`: writes `engine-manifest.json` (version, protocol, checksums).
+- `canary/release.rulepack`: public pack sealed offline with the release keys. Release
+  fails unless each candidate opens it. Never put a real rule or a private key there.
 - `README.md`: what a release contains and how to verify a download.
 
 ## Rules
