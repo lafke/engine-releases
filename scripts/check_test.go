@@ -97,7 +97,7 @@ func TestHybridPin(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ec, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
+	ec, err := ecdsa.GenerateKey(elliptic.P521(), rand.Reader)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -109,7 +109,7 @@ func TestHybridPin(t *testing.T) {
 	if err := hybridPin(base64.StdEncoding.EncodeToString(pin)); err != nil {
 		t.Fatal(err)
 	}
-	pin[len(pin)-97] = 0
+	pin[len(pin)-133] = 0
 	for _, bad := range [][]byte{nil, pin[:32], pin[:2592], pin} {
 		if hybridPin(base64.StdEncoding.EncodeToString(bad)) == nil {
 			t.Fatal("accepted invalid pin")

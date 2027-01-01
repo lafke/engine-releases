@@ -220,7 +220,7 @@ func rulepack(work, binary string) error {
 	}
 	text, _ := envelope["signature"].(string)
 	signature, err := base64.StdEncoding.DecodeString(text)
-	if err != nil || len(signature) <= 4627 || len(signature) > 4731 || envelope["algorithm"] != "mldsa87-p384" || envelope["format"] != json.Number("3") {
+	if err != nil || len(signature) <= 4627 || len(signature) > 4766 || envelope["algorithm"] != "mldsa87-p521" || envelope["format"] != json.Number("3") {
 		return errors.New("invalid signature")
 	}
 	for _, offset := range []int{0, len(signature) - 1} {
@@ -275,7 +275,7 @@ func checkPackage(work, platform, arch, tag string) error {
 		}
 		private = bytes.TrimSpace(private)
 		seed, err := base64.StdEncoding.DecodeString(string(private))
-		if err != nil || len(seed) != 80 {
+		if err != nil || len(seed) != 98 {
 			return errors.New("invalid signing key")
 		}
 		if bytes.Contains(data, private) || bytes.Contains(data, seed[:32]) || bytes.Contains(data, seed[32:]) {
@@ -456,15 +456,15 @@ func checkSBOM(lockPath, path string) (int, error) {
 func hybridPin(encoded string) error {
 	raw, err := base64.StdEncoding.Strict().DecodeString(encoded)
 	params := mldsa.MLDSA87()
-	invalid := errors.New("release requires a valid mldsa87-p384 pin")
+	invalid := errors.New("release requires a valid mldsa87-p521 pin")
 	n := params.PublicKeySize()
-	if err != nil || len(raw) != n+97 {
+	if err != nil || len(raw) != n+133 {
 		return invalid
 	}
 	if _, err = mldsa.NewPublicKey(params, raw[:n]); err != nil {
 		return invalid
 	}
-	if _, err = ecdsa.ParseUncompressedPublicKey(elliptic.P384(), raw[n:]); err != nil {
+	if _, err = ecdsa.ParseUncompressedPublicKey(elliptic.P521(), raw[n:]); err != nil {
 		return invalid
 	}
 	return nil

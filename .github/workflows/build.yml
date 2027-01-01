@@ -83,7 +83,7 @@ jobs:
           architecture: ${{ runner.arch == 'ARM64' && 'arm64' || 'x64' }}
           go-version-file: cli/go.mod
           cache: false
-      - name: Verify both mldsa87-p384 components with disposable keys
+      - name: Verify both mldsa87-p521 components with disposable keys
         shell: bash
         run: |
           sh scripts/check-runner.sh ${{ matrix.goos }} ${{ matrix.goarch }}
